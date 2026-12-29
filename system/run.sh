@@ -2,7 +2,7 @@
 # Rounds back to back until the pacer or the clock says stop. Every round is a new chat. Usage: run.sh FOLDER (gets the work)
 # Ends with 1 when something broke, so the saving computer can tell the owner.
 set -uo pipefail
-W=$1; U=/opt/pace/usage.json; BEGAN=$(date +%s); LIMIT=${LIMIT:-100}; MINROUND=${MINROUND:-60}; bad=0; busy=0
+W=$1; U=/opt/pace/usage.json; BEGAN=$(date +%s); LIMIT=${LIMIT:-100}; MINROUND=${MINROUND:-60}; bad=0; busy=0; short=0
 sudo rm -rf /opt/pace; sudo install -d -o "$(id -un)" -m 755 /opt/pace
 fail() { echo "::error::$1"; bad=1; }
 reading() { python3 -I "$W/system/pace.py" read $U || { sleep "${RETRY:-60}"; python3 -I "$W/system/pace.py" read $U; }; }
@@ -25,7 +25,8 @@ try: r = json.load(open("/opt/pace/round.json")); print("round:", r.get("subtype
 except Exception as e: print("round gave no result:", type(e).__name__)'
   bash "$W/system/box.sh" save "$W" || { fail "could not copy the work back"; break; }
   [ $code -eq 0 ] || [ $code -eq 124 ] || { fail "round $round ended with code $code"; break; }
-  [ $(( $(date +%s) - from )) -ge "$MINROUND" ] || { echo "that round was very short: waiting for the next run"; break; }
+  if [ $(( $(date +%s) - from )) -ge "$MINROUND" ]; then short=0; else short=$((short + 1)); echo "that round was very short ($short in a row)"; fi
+  [ $short -lt 3 ] || { echo "three very short rounds in a row: a break until the next run"; break; }   # else a fault would burn the usage
   reading || { fail "the usage can't be read"; break; }
 done
 echo "busy=$busy" >> "${GITHUB_OUTPUT:-/dev/null}"   # busy: the next run may start at once

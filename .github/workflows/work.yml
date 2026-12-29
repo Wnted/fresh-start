@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 125
     permissions: {contents: read}
-    outputs: {ok: "${{ steps.key.outputs.ok }}", run: "${{ steps.run.outcome }}"}
+    outputs: {ok: "${{ steps.key.outputs.ok }}", run: "${{ steps.run.outcome }}", busy: "${{ steps.run.outputs.busy }}"}
     steps:
       - id: key
         env: {T: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"}
@@ -51,3 +51,14 @@ jobs:
         run: |
           git config user.name money; git config user.email money@users.noreply.github.com
           bash system/save.sh /tmp/got/work.tar "$RESULT"
+  next:   # Starts the next run. GitHub's own clock above is only a spare: it skips many turns.
+    needs: [rounds, save]
+    if: "!cancelled() && needs.rounds.outputs.ok"
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    permissions: {actions: write}
+    steps:
+      - env: {GH_TOKEN: "${{ github.token }}", RUN: "${{ needs.rounds.outputs.run }}", BUSY: "${{ needs.rounds.outputs.busy }}"}
+        run: |
+          if [ "$RUN" != success ]; then sleep 3000; elif [ "$BUSY" != 1 ]; then sleep 900; fi
+          gh workflow run work.yml --repo "$GITHUB_REPOSITORY" --ref main

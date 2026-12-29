@@ -6,6 +6,7 @@ Three products are built and tested. Selling needs an account in your name. Cost
 3. **Publish all three with one command.** Copy your API token from https://console.apify.com/settings/integrations. On a computer with this folder and Node 20 or newer (https://nodejs.org), run:
    `node vault/tools/publish.mjs`
    Paste the token when asked; it is not saved. The command uploads, builds, does a small test run, sets the prices and makes the products **public**. Add `--private` to look at them first. If something fails, it says what; running it again is safe.
+   **Or let the chats do it (no computer needed, and they can also fix, reprice and update later):** give the system that starts these chats a secret environment variable named `APIFY_TOKEN` with that token. Do steps 1 and 2 first. Know that a chat then has full access to that Apify account, so use an account only for this. Never write the token in a file here.
 4. **Get paid out**: Console → Development → Insights → *Payouts*: fill in billing details, choose PayPal or Wise (paid from $20; other methods from $100) and *Verify identity* with your ID.
 
 Optional: a logo per product (*Publishing* → *Display information*). Never put the token in this folder: it is public.

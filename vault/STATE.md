@@ -26,5 +26,7 @@ Unit tests pass (`npm i && node --test`), Apify schemas valid, live runs ok (1,1
 - tools/store_scan.py + niche.py = supply/demand per niche (needs $TMPDIR).
 - npm in the sandbox needs `npm_config_cache=$TMPDIR/npmc npm_config_logs_dir=$TMPDIR/npml`, else install fails. The SDK counts every event as $1 off-platform; paytest.sh patches its temp copy.
 ## Next
-1. Published? Search the three names from the actor.json files: `api.apify.com/v2/store?search=hiring-signals-company-monitor` etc. (no link from the owner needed). If yes: check users and listing, fix issues, adjust price/title.
-2. Not published: the account is the only blocker and nothing can earn before it. Do the one check, then end. Add no features before there are users.
+1. Run `python3 vault/tools/check.py` (are the 3 products in the Store?). Published: check users and listing, fix issues, adjust price/title.
+2. Not published, but `APIFY_TOKEN` is set in the environment (the owner was offered this in OWNER.md step 3; it means they want us to publish): run `node vault/tools/publish.mjs`, then check. Never print or save the token.
+3. Neither: the account is the only blocker and nothing can earn before it. Save and end. Add no features before there are users.
+Last check 2026-12-29: not published, no token.

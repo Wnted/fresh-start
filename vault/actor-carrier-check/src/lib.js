@@ -1,0 +1,79 @@
+// Pure helpers and signal definitions. All dates are YYYYMMDD strings.
+export const T = { hist: 'yu5v-wbh6', carrier: 'inys-ebih', insur: 'c5y8-a4uz', census: 'az4n-8mr2' };
+export const ymd = (d) => d.toISOString().slice(0, 10).replaceAll('-', '');
+export const addDays = (d, n) => new Date(d.getTime() + n * 864e5);
+export const iso = (s) => (/^\d{8}/.test(s ?? '') ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : null);
+export const dot = (s) => String(s ?? '').replace(/^0+/, '');
+export const docket = (s) => String(s ?? '').replaceAll('-', '').toUpperCase();
+export const chunk = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
+export const num = (s) => (s === undefined || s === null || s === '' || Number.isNaN(Number(s)) ? null : Number(s));
+
+export const AUTH_SIGNALS = {
+    new_authority: { where: "reason='Granted' AND op_auth_status='Active'", status: 'Active' },
+    pending_authority: { where: "reason='Initial Status' AND op_auth_status='Pending'", status: 'Pending' },
+    insurance_suspended: { where: "op_auth_status='Inactive' AND reason like 'Involuntary Suspension%insurance%'", status: 'Inactive' },
+};
+
+const CARGO = { crgo_genfreight: 'General freight', crgo_household: 'Household goods', crgo_metalsheet: 'Metal: sheets, coils, rolls', crgo_motoveh: 'Motor vehicles', crgo_drivetow: 'Drive/tow away', crgo_logpole: 'Logs, poles, lumber', crgo_bldgmat: 'Building materials', crgo_mobilehome: 'Mobile homes', crgo_machlrg: 'Machinery, large objects', crgo_produce: 'Fresh produce', crgo_liqgas: 'Liquids/gases', crgo_intermodal: 'Intermodal containers', crgo_passengers: 'Passengers', crgo_oilfield: 'Oilfield equipment', crgo_livestock: 'Livestock', crgo_grainfeed: 'Grain, feed, hay', crgo_coalcoke: 'Coal/coke', crgo_meat: 'Meat', crgo_garbage: 'Garbage/refuse', crgo_usmail: 'US mail', crgo_chem: 'Chemicals', crgo_drybulk: 'Dry bulk', crgo_coldfood: 'Refrigerated food', crgo_beverages: 'Beverages', crgo_paperprod: 'Paper products', crgo_utility: 'Utilities', crgo_farmsupp: 'Farm supplies', crgo_construct: 'Construction', crgo_waterwell: 'Water well' };
+export const cargoOf = (c) => Object.entries(CARGO).filter(([k]) => c[k] === 'X').map(([, v]) => v);
+
+/** Anniversaries falling in [today+from, today+to]: Map 'MMDD' -> 'YYYYMMDD'. Feb 29 policies renew on Feb 28 in common years. */
+export function renewalDays(today, from, to) {
+    const m = new Map();
+    for (let i = from; i <= to; i++) {
+        const s = ymd(addDays(today, i));
+        m.set(s.slice(4), s);
+        if (s.slice(4) === '0228' && ymd(addDays(today, i + 1)).slice(4) === '0301') m.set('0229', s);
+    }
+    return m;
+}
+
+const inForce = (rows, today) => rows.filter((r) => ['BMC-91', 'BMC-91X'].includes(r.ins_form_code) && r.effective_date <= today
+    // A cancellation (BMC-35) ends a filing, unless the same policy was filed again with a later effective date.
+    && !rows.some((x) => x.ins_form_code === 'BMC-35' && x.policy_no === r.policy_no && x.effective_date <= today && x.effective_date >= r.effective_date));
+
+/** Newest primary liability policy in force. */
+export const currentPolicy = (rows, today) => inForce(rows, today).filter((r) => r.ins_class_code !== 'E')
+    .sort((a, b) => b.effective_date.localeCompare(a.effective_date))[0] ?? null;
+
+/** Total liability on file: largest primary plus largest excess filing. */
+export function coverage(rows, today) {
+    const best = (k) => Math.max(0, ...inForce(rows, today).filter((r) => (r.ins_class_code === 'E') === k).map((r) => num(r.max_cov_amount) ?? 0));
+    return best(false) + best(true);
+}
+/** True when liability on file meets the federal minimum: such a carrier has already bought cover. */
+export const isCovered = (rows, required, today) => coverage(rows, today) > 0 && coverage(rows, today) >= (required ?? 0);
+
+/** Status right now must still match the signal, so carriers reinstated since are not sold as suspended. */
+export const stillTrue = (ev, carriers, want) => carriers.some((c) => docket(c.docket_number) === docket(ev.docket_number)
+    && c.op_auth_type === ev.op_auth_type && c.op_auth_status === want);
+
+export function passes(lead, f) {
+    if (f.states?.length && !f.states.includes(lead.state)) return false;
+    if (f.minPowerUnits != null && !(lead.powerUnits >= f.minPowerUnits)) return false;
+    if (f.maxPowerUnits != null && !(lead.powerUnits != null && lead.powerUnits <= f.maxPowerUnits)) return false;
+    if (f.requireEmail && !lead.email) return false;
+    if (f.requirePhone && !lead.phone) return false;
+    if (f.authorityTypes?.length && !f.authorityTypes.some((t) => lead.authorityType?.toLowerCase().includes(t))) return false;
+    return true;
+}
+
+export function toLead(signal, ev, carrier, census, policy, renews, today) {
+    const c = census ?? {}; const a = carrier ?? {};
+    return {
+        signal, signalDate: iso(renews ?? ev.status_change_date), signalDetail: renews ? 'Estimated renewal: anniversary of the current liability policy' : ev.reason,
+        usdotNumber: dot(ev.usdot_number), docketNumber: docket(ev.docket_number ?? a.docket_number) || null,
+        legalName: a.legal_name ?? c.legal_name ?? null, dbaName: a.dba_name ?? c.dba_name ?? null,
+        contactName: c.company_officer_1 ?? null, email: c.email_address?.toLowerCase() ?? null,
+        phone: c.phone ?? a.bus_telno ?? null, cellPhone: c.cell_phone ?? null,
+        street: c.phy_street ?? a.bus_street_po ?? null, city: c.phy_city ?? a.bus_city ?? null,
+        state: c.phy_state ?? a.bus_state_code ?? null, zip: c.phy_zip ?? a.bus_zip_code ?? null,
+        authorityType: ev.op_auth_type ?? a.op_auth_type ?? null, authorityStatus: a.op_auth_status ?? null,
+        powerUnits: num(c.power_units), drivers: num(c.total_drivers), cargo: cargoOf(c), hazmat: c.hm_ind ? c.hm_ind === 'Y' : null,
+        usdotRegistered: iso(c.add_date),
+        insurer: policy?.insurance_company_name ?? null, policyNumber: policy?.policy_no ?? null,
+        policyEffective: iso(policy?.effective_date), liabilityLimitUsd: num(policy?.max_cov_amount),
+        requiredLiabilityUsd: num(a.min_cov_amount), retrievedAt: iso(today),
+        source: `https://safer.fmcsa.dot.gov/query.asp?searchtype=ANY&query_type=queryCarrierSnapshot&query_param=USDOT&query_string=${dot(ev.usdot_number)}`,
+    };
+}

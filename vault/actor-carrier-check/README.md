@@ -1,0 +1,39 @@
+# FMCSA carrier check: authority, insurance and change alerts
+
+Paste USDOT or MC numbers and see who is allowed to haul and who has liability insurance on file. Or schedule it daily and hear only about **carriers that changed**.
+
+Made for freight brokers, shippers, factoring companies and insurance agents.
+
+## What it checks
+| Flag | Meaning |
+|---|---|
+| `NO_ACTIVE_AUTHORITY` | Has authority records, none active |
+| `NO_AUTHORITY_ON_FILE` | No for-hire authority in the Motus files |
+| `LIABILITY_BELOW_MINIMUM_OR_MISSING` | Active motor carrier, but liability on file is missing or under the federal minimum |
+| `CANCELLATION_SCHEDULED` | The insurer has filed a cancellation with a future date |
+| `USDOT_INACTIVE` | The USDOT number is inactive |
+| `SAFETY_CONDITIONAL`, `SAFETY_UNSATISFACTORY` | FMCSA safety rating |
+
+You also get every authority with its status, insurer, policy number, total liability (primary plus excess), safety rating, power units, drivers, cargo, address, phone and email.
+
+An empty `flags` list means none of the problems above was found. It is not an approval of the carrier.
+
+## Daily monitoring
+1. Paste your carrier list and turn on **Only report changes**.
+2. Save it as a task and add a daily schedule.
+3. Connect a webhook, Zapier, Make or Google Sheets.
+
+The first run reports every carrier. After that you get only carriers that changed, with the value before and after in `changes`. Unchanged carriers cost much less.
+
+## Live data
+FMCSA stopped updating its old Licensing & Insurance tables on May 14, 2026. This Actor reads the **Motus tables that replaced them**, updated daily. Cancelled policies are not counted as cover.
+
+## Good to know
+- Data is updated once a day, so a change made today may show tomorrow. For a load you are about to book, also confirm on FMCSA's own site and with the insurer.
+- FMCSA publishes liability filings. Cargo insurance is filed only by some carriers, so it is not judged here.
+- If the government service is down, the run fails and says so. It never reports a guess.
+- Numbers that do not exist are listed with `found: false`, free of charge.
+- Not affiliated with FMCSA or US DOT.
+
+## Problems or wishes
+Open an issue on the **Issues** tab.

@@ -1,0 +1,80 @@
+import { createHash } from 'node:crypto';
+import { Actor, log } from 'apify';
+import { boardUrl } from './boards.js';
+import { parseInput, resolve, readBoard } from './resolve.js';
+import { analyse } from './signals.js';
+
+await Actor.init();
+const { companies = [], keywords = [], onlyChanges = false, includeAllRoles = false } = (await Actor.getInput()) ?? {};
+const today = new Date().toISOString().slice(0, 10);
+const UA = { 'User-Agent': 'Mozilla/5.0 (compatible; HiringSignals/1.0)' };
+const sleep = (ms) => new Promise((s) => setTimeout(s, ms));
+
+/** JSON of a job board API. null = does not exist. Throws when it could not be read, so a failure never looks like "no jobs". */
+async function get(url, body) {
+    let last;
+    for (let k = 0; k < 4; k++) {
+        try {
+            const r = await fetch(url, { ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}), headers: { ...UA, Accept: 'application/json', 'Accept-Language': 'en-US', ...(body ? { 'Content-Type': 'application/json' } : {}) }, signal: AbortSignal.timeout(60000) });
+            if (r.ok) return await r.json();
+            await r.body?.cancel();
+            if (r.status === 404) return null;
+            last = `HTTP ${r.status}`;
+            if (r.status < 500 && r.status !== 429) break;
+        } catch (e) { last = e.message; }
+        await sleep(1500 * 2 ** k);
+    }
+    throw new Error(`Job board could not be read (${last})`);
+}
+async function page(url) {
+    try {
+        const r = await fetch(url, { headers: { ...UA, Accept: 'text/html' }, signal: AbortSignal.timeout(20000) });
+        if (!r.ok || !/html/.test(r.headers.get('content-type') ?? '')) { await r.body?.cancel(); return null; }
+        return { url: r.url, html: (await r.text()).slice(0, 5e6) };
+    } catch { return null; }
+}
+
+const inputs = [...new Set(companies.map((s) => String(s).trim()).filter(Boolean))].map(parseInput);
+if (!inputs.length) await Actor.exit('Add at least one company website.', { exitCode: 1 });
+const store = await Actor.openKeyValueStore('hiring-signals-last');
+const key = (x) => createHash('sha256').update(x.host ?? `${x.board.ats}/${x.board.slug}`.toLowerCase()).digest('hex').slice(0, 40);
+let checked = 0; let reported = 0; let missed = 0; let limit = false;
+const seen = new Set();
+
+async function one(x) {
+    const miss = async (error) => { missed++; await Actor.pushData({ company: x.text, found: false, error }); };
+    if (x.error) return miss(x.error);
+    const k = key(x);
+    if (seen.has(k)) return null;
+    seen.add(k);
+    try {
+        const old = await store.getValue(k);
+        let board = old?.board; let jobs = board ? await readBoard(board, get) : null;
+        if (!jobs) {
+            const r = await resolve(x, page, get);
+            if (!r.board) return await miss(r.reached === false ? 'Website could not be opened.' : r.other ? `Only a job board with another name is linked. If it is the right one, use this link instead of the website: ${boardUrl(r.other)}` : 'No supported job board is linked on this website.');
+            board = r.board; jobs = await readBoard(board, get);
+            if (!jobs) return await miss(`The linked ${board.ats} job board is empty or does not exist.`);
+        }
+        // Another board than last time (company switched system): start a new baseline.
+        const same = old && old.board.ats === board.ats && old.board.slug === board.slug;
+        const { all, changed, snapshot, ...r } = analyse(jobs, same ? old : null, today, keywords);
+        if (limit) return null;
+        let res;
+        if (!onlyChanges || changed) {
+            reported++;
+            res = await Actor.pushData({ company: x.text, found: true, ...r, jobBoard: board.ats, jobBoardId: board.slug, checkedAt: new Date().toISOString(), ...(includeAllRoles ? { roles: all } : {}) }, 'company-report');
+        } else res = await Actor.charge({ eventName: 'company-unchanged' });
+        // Not delivered because the buyer's limit was reached: keep the old memory so the change is reported next time.
+        if (res?.eventChargeLimitReached && res.chargedCount === 0) { limit = true; if (!onlyChanges || changed) reported--; return null; }
+        checked++;
+        await store.setValue(k, { ...snapshot, board });
+        if (res?.eventChargeLimitReached) limit = true;
+    } catch (e) { log.warning(`${x.text}: ${e.message}`); await miss(`${e.message}.${e.permanent ? '' : ' Try again later.'}`); }
+    return null;
+}
+const queue = [...inputs];
+await Promise.all(Array.from({ length: 5 }, async () => {
+    while (queue.length && !limit) { await one(queue.shift()); await Actor.setStatusMessage(`${checked + missed} of ${inputs.length} companies done`); }
+}));
+await Actor.exit(`${checked} companies checked, ${reported} reported${missed ? `, ${missed} without result (free)` : ''}${limit ? '. Stopped at your maximum cost per run' : ''}.`);

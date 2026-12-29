@@ -1,0 +1,5 @@
+{"title":"Companies to watch","type":"object","schemaVersion":1,"required":["companies"],"properties":{
+"companies":{"title":"Company websites or job board links","type":"array","description":"One per line, for example ramp.com or https://jobs.lever.co/palantir.","editor":"stringList","prefill":["ramp.com","linear.app"],"items":{"type":"string"}},
+"keywords":{"title":"Keywords to look for","type":"array","description":"Roles with one of these words in the title or department are listed separately, for example Salesforce or payroll.","editor":"stringList","items":{"type":"string"}},
+"onlyChanges":{"title":"Only report changes","type":"boolean","description":"Leaves out companies whose open roles are the same as last time. Made for daily or weekly schedules. The first run reports all of them.","default":false},
+"includeAllRoles":{"title":"Include every open role","type":"boolean","description":"Adds the full list of open roles to each company. No extra charge.","default":false}}}

@@ -1,0 +1,4 @@
+{"title":"Carriers to check","type":"object","schemaVersion":1,"required":["carriers"],"properties":{
+"carriers":{"title":"USDOT or MC numbers","type":"array","description":"One per line, for example 2217388, MC571435 or FF10074.","editor":"stringList","prefill":["MC571435","1355905"],"items":{"type":"string"}},
+"onlyChanges":{"title":"Only report changes","type":"boolean","description":"Remembers each carrier in your account. The first run reports all of them, later runs only those that changed. Made for daily schedules.","default":false},
+"appToken":{"title":"Socrata app token (optional)","type":"string","description":"Your own free token from data.transportation.gov, for faster large runs.","editor":"textfield","isSecret":true}}}

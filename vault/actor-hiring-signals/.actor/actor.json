@@ -1,0 +1,178 @@
+{
+ "actorSpecification": 1,
+ "name": "hiring-signals-company-monitor",
+ "title": "Hiring Signals: Company Job Board Monitor & New Role Alerts",
+ "description": "Paste company websites and get one row per company: open roles by team, new and closed roles since your last run, leadership hires and keyword matches. Reads the public Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee and Workday job boards.",
+ "version": "1.0",
+ "buildTag": "latest",
+ "input": "./input_schema.json",
+ "dockerfile": "../Dockerfile",
+ "readme": "../README.md",
+ "storages": {
+  "dataset": {
+   "actorSpecification": 1,
+   "views": {
+    "companies": {
+     "title": "Companies",
+     "transformation": {
+      "fields": [
+       "company",
+       "signals",
+       "openRoles",
+       "postedLast30Days",
+       "rolesByTeam",
+       "newRoles",
+       "closedRoles",
+       "keywordMatches",
+       "jobBoard",
+       "error"
+      ]
+     },
+     "display": {
+      "component": "table"
+     }
+    }
+   },
+   "fields": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+     "company": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The website or link you entered."
+     },
+     "found": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "False when nothing was found. Such rows are free."
+     },
+     "error": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Why there is no result."
+     },
+     "signals": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Hiring signals, for example LEADERSHIP_HIRE or OPEN_ROLES_UP.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "openRoles": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Number of open roles."
+     },
+     "postedLast30Days": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Open roles posted in the last 30 days, if the job board shows dates."
+     },
+     "rolesByTeam": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "Number of open roles per team."
+     },
+     "newRoles": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Roles that opened since the last run.",
+      "items": {
+       "type": "object"
+      }
+     },
+     "closedRoles": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Titles of roles that closed since the last run.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "keywordMatches": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Roles that match your keywords.",
+      "items": {
+       "type": "object"
+      }
+     },
+     "previousCheck": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Date of the last run for this company."
+     },
+     "jobBoard": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Job board system, for example greenhouse."
+     },
+     "jobBoardId": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Name of the company on that job board."
+     },
+     "checkedAt": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Time of this check."
+     },
+     "roles": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "All open roles, if you asked for them.",
+      "items": {
+       "type": "object"
+      }
+     }
+    },
+    "additionalProperties": true
+   }
+  }
+ },
+ "output": {
+  "actorOutputSchemaVersion": 1,
+  "title": "Companies",
+  "description": "One row per company with open roles, new and closed roles and hiring signals.",
+  "properties": {
+   "companies": {
+    "type": "string",
+    "title": "Companies",
+    "description": "One row per company with open roles, new and closed roles and hiring signals.",
+    "template": "{{links.apiDefaultDatasetUrl}}/items"
+   }
+  }
+ }
+}

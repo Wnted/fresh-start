@@ -1,0 +1,1 @@
+{"name":"carrier-signals","version":"1.0.0","type":"module","private":true,"scripts":{"start":"node src/main.js","test":"node --test"},"dependencies":{"apify":"^3.4.0"},"engines":{"node":">=22"}}

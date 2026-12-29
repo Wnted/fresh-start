@@ -1,0 +1,14 @@
+{"title":"Trucking leads by buying signal","type":"object","schemaVersion":1,"properties":{
+"signals":{"title":"Signals","type":"array","description":"Which moments to look for.","editor":"select","uniqueItems":true,"prefill":["new_authority"],"default":["new_authority"],"items":{"type":"string","enum":["new_authority","pending_authority","insurance_suspended","insurance_renewal"],"enumTitles":["New authority granted","Authority applied for, still pending","Authority suspended: insurance lapsed","Liability policy renewal coming up"]}},
+"daysBack":{"title":"Days back","type":"integer","description":"How far back to look for the first three signals.","default":7,"minimum":1,"maximum":180},
+"renewalFromDays":{"title":"Renewal window: from (days ahead)","type":"integer","description":"Only for the renewal signal.","default":30,"minimum":0,"maximum":120},
+"renewalToDays":{"title":"Renewal window: to (days ahead)","type":"integer","description":"Only for the renewal signal.","default":45,"minimum":0,"maximum":120},
+"states":{"title":"States","type":"array","description":"Two-letter codes, for example TX. Empty means all.","editor":"stringList","items":{"type":"string"}},
+"authorityTypes":{"title":"Authority types","type":"array","description":"Empty means all.","editor":"select","uniqueItems":true,"items":{"type":"string","enum":["motor carrier of property","household goods","passengers","broker","freight forwarder"],"enumTitles":["Property carrier","Household goods","Passengers","Broker","Freight forwarder"]}},
+"minPowerUnits":{"title":"Minimum power units","type":"integer","description":"Smallest fleet to include.","minimum":0},
+"maxPowerUnits":{"title":"Maximum power units","type":"integer","description":"Largest fleet to include.","minimum":0},
+"requireEmail":{"title":"Only with email","type":"boolean","description":"Skip carriers without an email address.","default":false},
+"requirePhone":{"title":"Only with phone","type":"boolean","description":"Skip carriers without a phone number.","default":false},
+"onlyNew":{"title":"Only leads not delivered before","type":"boolean","description":"Remembers earlier runs in your account, so a daily schedule never charges for the same lead twice.","default":false},
+"maxResults":{"title":"Maximum leads","type":"integer","description":"The run stops at this number.","default":100,"minimum":1,"maximum":100000},
+"appToken":{"title":"Socrata app token (optional)","type":"string","description":"Your own free token from data.transportation.gov, for faster large runs.","editor":"textfield","isSecret":true}}}

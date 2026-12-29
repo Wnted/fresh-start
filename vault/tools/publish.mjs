@@ -1,0 +1,80 @@
+// Uploads, builds, test-runs, prices and publishes all products on Apify. Safe to run again: it updates what exists.
+// Usage (Node 20+): node vault/tools/publish.mjs            asks for the API token (never saved)
+//                   node vault/tools/publish.mjs --private   everything except making them public
+import { readFileSync, readdirSync } from 'node:fs';
+import { createInterface } from 'node:readline/promises';
+import { fileURLToPath } from 'node:url';
+const API = process.env.APIFY_API_BASE ?? 'https://api.apify.com/v2';
+const VAULT = fileURLToPath(new URL('..', import.meta.url));
+const ev = (eventTitle, eventDescription, eventPriceUsd, x = {}) => ({ eventTitle, eventDescription, eventPriceUsd, isOneTimeEvent: false, ...x });
+const main = { isPrimaryEvent: true };
+const START = { 'apify-actor-start': ev('Actor Start', 'Charged when the Actor starts running. Number of events charged depends on Actor memory (one event per GB, minimum one event).', 0.00005, { isOneTimeEvent: true }) };
+const PRODUCTS = [
+    { dir: 'actor-hiring-signals', categories: ['JOB_LISTINGS', 'COMPANY_DATA', 'GENERATE_LEADS'], input: { companies: ['ramp.com', 'linear.app'] },
+        events: { 'company-report': ev('Company report', 'One company with its open, new and closed roles.', 0.01, main), 'company-unchanged': ev('Unchanged company', 'A company that was checked and had no changes.', 0.002) } },
+    { dir: 'actor-carrier-signals', categories: ['GENERATE_LEADS', 'COMPANY_DATA'], input: { signals: ['new_authority'], maxResults: 10 },
+        events: { lead: ev('Lead', 'One trucking company that matches your signals and filters.', 0.01, main) } },
+    { dir: 'actor-carrier-check', categories: ['COMPANY_DATA', 'GENERATE_LEADS'], input: { carriers: ['MC571435', '1355905'] },
+        events: { 'carrier-check': ev('Carrier checked', 'One carrier with authority, insurance and safety data.', 0.005, main), 'carrier-unchanged': ev('Unchanged carrier', 'A carrier that was checked and had no changes.', 0.001) } },
+];
+let token = process.env.APIFY_TOKEN;
+if (!token) { const rl = createInterface({ input: process.stdin, output: process.stdout }); token = (await rl.question('Apify API token (https://console.apify.com/settings/integrations): ')).trim(); rl.close(); }
+
+async function api(method, path, body) {
+    const r = await fetch(`${API}${path}`, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
+    if (r.status === 404 && method === 'GET') return null;
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${j.error?.message ?? ''}`);
+    return j.data ?? j;
+}
+async function wait(path, what) {
+    for (let k = 0; k < 60; k++) {
+        const x = await api('GET', `${path}?waitForFinish=30`);
+        if (x?.status === 'SUCCEEDED') return x;
+        if (!x || !['READY', 'RUNNING'].includes(x.status)) throw new Error(`${what} ended with ${x?.status}: ${x?.statusMessage ?? ''} (${path.split('/').pop()})`);
+    }
+    throw new Error(`${what} takes too long`);
+}
+function files(dir) {
+    const out = [];
+    const walk = (p) => { for (const e of readdirSync(`${VAULT}/${dir}/${p}`, { withFileTypes: true })) {
+        const q = p ? `${p}/${e.name}` : e.name;
+        if (e.isDirectory()) { if (['.actor', 'src'].includes(q) || p) walk(q); } else if (e.isFile()) out.push({ name: q, format: 'TEXT', content: readFileSync(`${VAULT}/${dir}/${q}`, 'utf8') });
+    } };
+    walk(''); return out;
+}
+const me = await api('GET', '/users/me');
+if (!me) throw new Error('Token not accepted.');
+let failed = 0;
+for (const p of PRODUCTS) {
+    const def = JSON.parse(readFileSync(`${VAULT}/${p.dir}/.actor/actor.json`));
+    try {
+        console.log(`\n${def.title}`);
+        const version = { versionNumber: def.version, sourceType: 'SOURCE_FILES', buildTag: 'latest', sourceFiles: files(p.dir) };
+        let actor = await api('GET', `/actors/${me.username}~${def.name}`);
+        if (!actor) actor = await api('POST', '/actors', { name: def.name, title: def.title, description: def.description, versions: [version] });
+        else await api('PUT', `/actors/${actor.id}/versions/${def.version}`, version);
+        const A = `/actors/${actor.id}`;
+        const build = await api('POST', `${A}/builds?version=${def.version}&tag=latest`);
+        await wait(`/actor-builds/${build.id}`, 'Build'); console.log('  built');
+        const run = await api('POST', `${A}/runs?build=latest&memory=512&timeout=600`, p.input);
+        const done = await wait(`/actor-runs/${run.id}`, 'Test run');
+        const rows = await api('GET', `/datasets/${done.defaultDatasetId}/items`);
+        if (!Array.isArray(rows) || !rows.some((r) => !r.error)) throw new Error('Test run gave no good rows, so it was not published.');
+        console.log(`  test run ok, ${rows.length} rows`);
+        const now = new Date().toISOString();
+        const set = { title: def.title, description: def.description, categories: p.categories, actorPermissionLevel: 'LIMITED_PERMISSIONS', defaultRunOptions: { build: 'latest', memoryMbytes: 512, timeoutSecs: 7200 }, exampleRunInput: { body: JSON.stringify(p.input), contentType: 'application/json; charset=utf-8' } };
+        // Price changes of a live product need notice to its users, so an existing price is left alone.
+        if (!actor.pricingInfos?.some((x) => x.pricingModel === 'PAY_PER_EVENT')) set.pricingInfos = [...(actor.pricingInfos ?? []), { pricingModel: 'PAY_PER_EVENT', apifyMarginPercentage: 0.2, createdAt: now, startedAt: now, pricingPerEvent: { actorChargeEvents: { ...p.events, ...START } } }];
+        await api('PUT', A, set);
+        const got = (await api('GET', A)).pricingInfos?.at(-1);
+        const ch = got?.pricingPerEvent?.actorChargeEvents ?? {};
+        if (got?.pricingModel !== 'PAY_PER_EVENT' || Object.keys(p.events).some((k) => !ch[k]) || ch['apify-default-dataset-item']) throw new Error('The price was not saved as expected, so it was not published. Set it in the Console (vault/OWNER.md).');
+        console.log('  price set');
+        if (process.argv.includes('--private')) continue;
+        if (!actor.isPublic) await api('PUT', A, { isPublic: true });
+        console.log(`  public: https://apify.com/${me.username}/${def.name}`);
+    } catch (e) { failed++; console.log(`  NOT finished: ${e.message}`); }
+}
+console.log(failed ? `\n${failed} not finished. Fix the message above and run this again.` : '\nAll done.');
+process.exitCode = failed ? 1 : 0;

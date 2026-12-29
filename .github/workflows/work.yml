@@ -53,7 +53,7 @@ jobs:
           bash system/save.sh /tmp/got/work.tar "$RESULT"
   next:   # Starts the next run. GitHub's own clock above is only a spare: it skips many turns.
     needs: [rounds, save]
-    if: "!cancelled() && needs.rounds.outputs.ok"
+    if: "!cancelled() && (needs.rounds.outputs.ok || needs.rounds.result != 'success')"   # a computer that died gives no outputs
     runs-on: ubuntu-latest
     timeout-minutes: 70
     permissions: {actions: write}
@@ -61,4 +61,4 @@ jobs:
       - env: {GH_TOKEN: "${{ github.token }}", RUN: "${{ needs.rounds.outputs.run }}", BUSY: "${{ needs.rounds.outputs.busy }}"}
         run: |
           if [ "$RUN" != success ]; then sleep 3000; elif [ "$BUSY" != 1 ]; then sleep 900; fi
-          gh workflow run work.yml --repo "$GITHUB_REPOSITORY" --ref main
+          for n in 1 2 3 4 5; do gh workflow run work.yml --repo "$GITHUB_REPOSITORY" --ref main && exit 0; sleep 60; done; exit 1

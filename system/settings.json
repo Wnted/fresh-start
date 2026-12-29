@@ -1,0 +1,8 @@
+{
+  "autoMemoryEnabled": false,
+  "disableClaudeAiConnectors": true,
+  "hooks": {
+    "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "/usr/bin/python3 -I /opt/system/pace.py hook /opt/pace/usage.json", "timeout": 10}]}],
+    "PostToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "/usr/bin/python3 -I /opt/system/pace.py hook /opt/pace/usage.json", "timeout": 10}]}]
+  }
+}

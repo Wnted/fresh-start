@@ -1,0 +1,53 @@
+name: work
+on:
+  schedule: [{cron: "37 * * * *"}]
+  workflow_dispatch:
+concurrency: {group: work, cancel-in-progress: false}
+permissions: {}
+jobs:
+  rounds:   # Claude works here. No GitHub key stays on this computer.
+    runs-on: ubuntu-latest
+    timeout-minutes: 125
+    permissions: {contents: read}
+    outputs: {ok: "${{ steps.key.outputs.ok }}", run: "${{ steps.run.outcome }}"}
+    steps:
+      - id: key
+        env: {T: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"}
+        run: if [ -n "$T" ]; then echo ok=1 >> "$GITHUB_OUTPUT"; else echo "No key yet, nothing to do."; fi
+      - if: steps.key.outputs.ok
+        uses: actions/checkout@v4
+        with: {persist-credentials: false, ref: main}
+      - if: steps.key.outputs.ok
+        run: |
+          sudo apt-get update -q >/dev/null; sudo apt-get install -y -q bubblewrap socat >/dev/null
+          sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0   # the sandbox around Claude's commands needs it
+          sudo npm install -g --silent @anthropic-ai/claude-code && claude --version
+          mkdir "$HOME/w"; cp -a . "$HOME/w/"; rm -rf "$HOME/w/.git"
+      - id: run
+        if: steps.key.outputs.ok
+        continue-on-error: true   # the owner is told once, by the job below, not by a mail every hour
+        working-directory: /home/runner
+        env: {CLAUDE_CODE_OAUTH_TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"}
+        run: bash w/system/run.sh /home/runner/w
+      - if: always() && steps.key.outputs.ok
+        working-directory: /home/runner
+        run: tar -cf work.tar -C w .
+      - if: always() && steps.key.outputs.ok
+        uses: actions/upload-artifact@v4
+        with: {name: work, path: /home/runner/work.tar, retention-days: 3}
+  save:   # Another computer, with the GitHub key and without Claude.
+    needs: rounds
+    if: always() && needs.rounds.outputs.ok
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {contents: write, issues: write}
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main, fetch-depth: 0}
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: {name: work, path: /tmp/got}
+      - env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", RESULT: "${{ needs.rounds.result == 'success' && needs.rounds.outputs.run || needs.rounds.result }}"}
+        run: |
+          git config user.name money; git config user.email money@users.noreply.github.com
+          bash system/save.sh /tmp/got/work.tar "$RESULT"

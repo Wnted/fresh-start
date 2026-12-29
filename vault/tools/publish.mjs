@@ -10,12 +10,16 @@ const ev = (eventTitle, eventDescription, eventPriceUsd, x = {}) => ({ eventTitl
 const main = { isPrimaryEvent: true };
 const START = { 'apify-actor-start': ev('Actor Start', 'Charged when the Actor starts running. Number of events charged depends on Actor memory (one event per GB, minimum one event).', 0.00005, { isOneTimeEvent: true }) };
 const PRODUCTS = [
+    { dir: 'actor-ats-jobs', categories: ['JOB_LISTINGS', 'COMPANY_DATA', 'GENERATE_LEADS'], input: { jobTitles: ['account executive'], locations: ['United States'], maxResults: 10 },
+        events: { job: ev('Job', 'One open job that matches your search.', 0.002, main), 'companies-searched': ev('100 companies searched', 'Every started 100 companies that were read during the search.', 0.001) } },
     { dir: 'actor-hiring-signals', categories: ['JOB_LISTINGS', 'COMPANY_DATA', 'GENERATE_LEADS'], input: { companies: ['ramp.com', 'linear.app'] },
         events: { 'company-report': ev('Company report', 'One company with its open, new and closed roles.', 0.01, main), 'company-unchanged': ev('Unchanged company', 'A company that was checked and had no changes.', 0.002) } },
     { dir: 'actor-carrier-signals', categories: ['GENERATE_LEADS', 'COMPANY_DATA'], input: { signals: ['new_authority'], maxResults: 10 },
         events: { lead: ev('Lead', 'One trucking company that matches your signals and filters.', 0.01, main) } },
     { dir: 'actor-carrier-check', categories: ['COMPANY_DATA', 'GENERATE_LEADS'], input: { carriers: ['MC571435', '1355905'] },
         events: { 'carrier-check': ev('Carrier checked', 'One carrier with authority, insurance and safety data.', 0.005, main), 'carrier-unchanged': ev('Unchanged carrier', 'A carrier that was checked and had no changes.', 0.001) } },
+    { dir: 'actor-transcribe', memory: 4096, timeout: 86400, categories: ['TRANSCRIPTS', 'AI_TOOLS', 'VIDEOS'], input: { podcasts: ['https://podcasts.apple.com/us/podcast/planet-money/id290783428'], maxEpisodes: 1, maxMinutesPerFile: 5 },
+        events: { 'audio-minute': ev('Minute of audio', 'Every started minute of audio that was transcribed.', 0.004, main) } },
 ];
 let token = process.env.APIFY_TOKEN;
 if (!token) { const rl = createInterface({ input: process.stdin, output: process.stdout }); token = (await rl.question('Apify API token (https://console.apify.com/settings/integrations): ')).trim(); rl.close(); }
@@ -39,7 +43,7 @@ function files(dir) {
     const out = [];
     const walk = (p) => { for (const e of readdirSync(`${VAULT}/${dir}/${p}`, { withFileTypes: true })) {
         const q = p ? `${p}/${e.name}` : e.name;
-        if (e.isDirectory()) { if (['.actor', 'src'].includes(q) || p) walk(q); } else if (e.isFile()) out.push({ name: q, format: 'TEXT', content: readFileSync(`${VAULT}/${dir}/${q}`, 'utf8') });
+        if (e.isDirectory()) { if (['.actor', 'src'].includes(q) || p) walk(q); } else if (e.isFile() && q.endsWith('.br')) out.push({ name: q, format: 'BASE64', content: readFileSync(`${VAULT}/${dir}/${q}`, 'base64') }); else if (e.isFile()) out.push({ name: q, format: 'TEXT', content: readFileSync(`${VAULT}/${dir}/${q}`, 'utf8') });
     } };
     walk(''); return out;
 }
@@ -57,13 +61,13 @@ for (const p of PRODUCTS) {
         const A = `/actors/${actor.id}`;
         const build = await api('POST', `${A}/builds?version=${def.version}&tag=latest`);
         await wait(`/actor-builds/${build.id}`, 'Build'); console.log('  built');
-        const run = await api('POST', `${A}/runs?build=latest&memory=512&timeout=600`, p.input);
+        const run = await api('POST', `${A}/runs?build=latest&memory=${p.memory ?? 512}&timeout=600`, p.input);
         const done = await wait(`/actor-runs/${run.id}`, 'Test run');
         const rows = await api('GET', `/datasets/${done.defaultDatasetId}/items`);
         if (!Array.isArray(rows) || !rows.some((r) => !r.error)) throw new Error('Test run gave no good rows, so it was not published.');
         console.log(`  test run ok, ${rows.length} rows`);
         const now = new Date().toISOString();
-        const set = { title: def.title, description: def.description, categories: p.categories, actorPermissionLevel: 'LIMITED_PERMISSIONS', defaultRunOptions: { build: 'latest', memoryMbytes: 512, timeoutSecs: 7200 }, exampleRunInput: { body: JSON.stringify(p.input), contentType: 'application/json; charset=utf-8' } };
+        const set = { title: def.title, description: def.description, categories: p.categories, actorPermissionLevel: 'LIMITED_PERMISSIONS', defaultRunOptions: { build: 'latest', memoryMbytes: p.memory ?? 512, timeoutSecs: p.timeout ?? 7200 }, exampleRunInput: { body: JSON.stringify(p.input), contentType: 'application/json; charset=utf-8' } };
         // Price changes of a live product need notice to its users, so an existing price is left alone.
         if (!actor.pricingInfos?.some((x) => x.pricingModel === 'PAY_PER_EVENT')) set.pricingInfos = [...(actor.pricingInfos ?? []), { pricingModel: 'PAY_PER_EVENT', apifyMarginPercentage: 0.2, createdAt: now, startedAt: now, pricingPerEvent: { actorChargeEvents: { ...p.events, ...START } } }];
         await api('PUT', A, set);

@@ -46,17 +46,6 @@ export const BOARDS = {
         const r = await get(`https://api.ashbyhq.com/posting-api/job-board/${enc(s)}`);
         return r ? r.jobs.filter((j) => j.isListed !== false).map((j) => job(j.id, j.title, j.department ?? j.team, j.location, j.jobUrl, j.publishedAt)) : null;
     },
-    smartrecruiters: async (s, get) => {
-        const all = [];
-        for (let o = 0; ; o += 100) {
-            const r = await get(`https://api.smartrecruiters.com/v1/companies/${enc(s)}/postings?limit=100&offset=${o}`);
-            if (!r?.content) { if (o) throw new Error('job board stopped answering halfway'); return null; }
-            // This API also answers "0 jobs" for companies that do not exist.
-            if (!r.totalFound) return null;
-            all.push(...r.content.map((j) => job(j.id, j.name, j.department?.label ?? j.function?.label, j.location?.fullLocation?.replace(/, ,/g, ','), `https://jobs.smartrecruiters.com/${enc(s)}/${j.id}`, j.releasedDate)));
-            if (!r.content.length || o + 100 >= r.totalFound) return all;
-        }
-    },
     recruitee: async (s, get) => {
         const r = await get(`https://${s}.recruitee.com/api/offers/`);
         return r?.offers ? r.offers.map((j) => job(j.id, j.title, j.department, j.location, j.careers_url, j.published_at ?? j.created_at)) : null;
@@ -71,8 +60,6 @@ const PATTERNS = [
     ['greenhouse', /(?:job-boards|boards|boards-api)(?:\.eu)?\.greenhouse\.io\/(?:v1\/boards\/)?(?:embed\/job_(?:board|app)(?:\/js)?\?(?:[^"'\s]*?&(?:amp;)?)?for=)?([\w-]+)/gi],
     ['lever', /(?:jobs|api)\.(eu\.)?lever\.co\/(?:v0\/postings\/)?([\w.-]+)/gi],
     ['ashby', /(?:jobs\.ashbyhq\.com|api\.ashbyhq\.com\/posting-api\/job-board)\/([\w.%-]+)/gi],
-    ['smartrecruiters', /(?:jobs|careers)\.smartrecruiters\.com\/([\w-]+)/gi],
-    ['smartrecruiters', /api\.smartrecruiters\.com\/v1\/companies\/([\w-]+)/gi],
     ['recruitee', /([\w-]+)\.recruitee\.com/gi],
     ['workable', /apply\.workable\.com\/(?:api\/v1\/widget\/accounts\/)?([\w-]+)/gi],
 ];
@@ -109,7 +96,7 @@ export function findBoard(text, prefer = () => false) {
 export const boardUrl = ({ ats, slug, eu }) => {
     if (ats === 'workday') { const [h, t, s] = slug.split('/'); return `https://${h}/${/myworkdaysite/i.test(h) ? `recruiting/${t}/` : ''}${s}`; }
     if (ats === 'recruitee') return `https://${slug}.recruitee.com`;
-    return `https://${{ greenhouse: 'boards.greenhouse.io', lever: eu ? 'jobs.eu.lever.co' : 'jobs.lever.co', ashby: 'jobs.ashbyhq.com', smartrecruiters: 'jobs.smartrecruiters.com', workable: 'apply.workable.com' }[ats]}/${enc(slug)}`;
+    return `https://${{ greenhouse: 'boards.greenhouse.io', lever: eu ? 'jobs.eu.lever.co' : 'jobs.lever.co', ashby: 'jobs.ashbyhq.com', workable: 'apply.workable.com' }[ats]}/${enc(slug)}`;
 };
 
 /** Links on a page that look like the careers page. */

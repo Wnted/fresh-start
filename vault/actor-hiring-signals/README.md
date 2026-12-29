@@ -27,7 +27,7 @@ Made for sales teams, recruiters, agencies and investors who follow a list of ac
 The first run reports every company. After that you get only those with new or closed roles. Unchanged companies cost much less.
 
 ## Which companies work
-Companies that use **Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee or Workday**. The Actor finds the company's job board from its website and reads it through the public job board API.
+Companies that use **Greenhouse, Lever, Ashby, Workable, Recruitee or Workday**. The Actor finds the company's job board from its website and reads it through the public job board API.
 
 - Workday: sites with 2,000 or more open roles are not supported, and Workday sometimes refuses to answer. You then get an error for that company, free of charge. If the company's own site hides the link, paste it, for example `https://salesforce.wd12.myworkdayjobs.com/Slack`.
 - Home-made career pages are not supported.

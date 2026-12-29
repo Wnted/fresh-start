@@ -1,0 +1,55 @@
+import os, sys, unittest
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+import feeds, text
+X = '''<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title> Show </title><language>es-ES</language>
+<item><title>Old</title><guid>a</guid><pubDate>Mon, 01 Dec 2025 10:00:00 GMT</pubDate><enclosure url="https://x.com/a.mp3" type="audio/mpeg"/><itunes:duration>1:02:03</itunes:duration></item>
+<item><title>New</title><pubDate>Mon, 08 Dec 2025 10:00:00 +0000</pubDate><enclosure url="https://x.com/b.mp3?x=1&amp;y=2" type="audio/mpeg"/></item>
+<item><title>Text only</title></item><item><title>Bad</title><enclosure url="file:///etc/passwd"/></item></channel></rss>'''
+class T(unittest.TestCase):
+    def test_feed(self):
+        n, l, e = feeds.parse_feed(X); self.assertEqual((n, l), ('Show', 'es')); self.assertEqual([x['title'] for x in e], ['New', 'Old'])
+        self.assertEqual(e[0]['id'], 'https://x.com/b.mp3?x=1&y=2'); self.assertEqual(e[1]['feedSeconds'], 3723); self.assertEqual(e[1]['publishedAt'], '2025-12-01')
+        with self.assertRaises(ValueError): feeds.parse_feed('<html></html>')
+    def test_links(self):
+        self.assertEqual(feeds.web('feed://x.com/a'), 'https://x.com/a'); self.assertEqual(feeds.web('x.com/a.mp3'), 'https://x.com/a.mp3')
+        for s in ('file:///etc/passwd', 'ftp://x.com/a', 'hello', '', None): self.assertIsNone(feeds.web(s), s)
+        self.assertEqual(feeds.apple_id('https://podcasts.apple.com/us/podcast/planet-money/id290783428?i=1'), '290783428'); self.assertIsNone(feeds.apple_id('https://x.com/id123'))
+    def test_only_new(self):
+        E = lambda *a: [dict(id=x, title='Ep ' + x) for x in a]
+        todo, old = feeds.pick(E('c', 'b', 'a'), None, [], 1); self.assertEqual([e['id'] for e in todo], ['c']); self.assertEqual(old, ['b', 'a'])
+        todo, old = feeds.pick(E('e', 'd', 'c', 'b', 'a'), ['b', 'a', 'c'], [], 1); self.assertEqual([e['id'] for e in todo], ['e']); self.assertEqual(old, [])
+        self.assertEqual(feeds.pick(E('c', 'b'), None, ['EP B'], 5)[0][0]['id'], 'b')
+    def test_foreign(self):
+        self.assertEqual(text.foreign('because he come to intuir that é um mapa', 'pt'), 4); self.assertEqual(text.foreign('Dat is van de IT-afdeling, hij was er', 'nl'), 0); self.assertEqual(text.foreign('E percebe que está diante do mapa', 'pt'), 0)
+    def test_cutting(self):
+        try: import numpy as np, audio
+        except ImportError: self.skipTest('needs the packages')
+        R = audio.RATE; x = np.full(70 * R, 3000, dtype=np.int16); x[30 * R:30 * R + R // 2] = 0
+        c = audio.shorten(x, [(0, 60 * R), (61 * R, 70 * R)])
+        self.assertTrue(all(b - a <= 24 * R for a, b in c)); self.assertEqual((c[0][0], c[-1]), (0, (61 * R, 70 * R)))
+        self.assertTrue(all(p[1] == q[0] for p, q in zip(c[:-2], c[1:-1]))); self.assertTrue(any(30 * R <= b <= 30 * R + R // 2 for _, b in c))
+    def test_more_languages(self):
+        for l, t in dict(da='Jeg synes, det her er en af de mest interessante emner, og så også fordi det er fyldt med drama, som blev til', sv='Det här är berättelsen om Stockholm och det som hände när jag inte var med',
+            cs='Po celých zemích se den po dni přesouvala a výročí se stalo, že který byl předán, když už to bylo', sk='Povedal, že sa to stalo, keď bol doma, a čo ktorý z nich už vie, ako sú na tom', ro='O să facem un episod care o să fie publicat, dar nu este ceva din ce am mai discutat și pe Facebook',
+            pl='To jest historia, która się nie wydarzyła, ale jak już wiemy, że to było przez to, co z tym zrobić', hu='Ez az a nap, hogy nem volt egy szó sem, mert azt már csak én tudom', fi='Se on niin että hän oli täällä mutta ei ollut kun ne tulivat',
+            es='Se trata de los reyes que por una vez fueron y para el papa', it='Non era una cosa che gli piaceva, ma questo è il più bello della casa', pt='O mapa que não foi dado ao duque, mas uma cópia do mapa que também está em Lisboa').items(): self.assertEqual(text.language(t), l, t)
+    def test_decide(self):
+        try: from audio import Bad, decide
+        except ImportError: self.skipTest('needs the packages')
+        self.assertEqual([decide(v) for v in ([], ['es', 'gl', 'es'], ['no', 'da'], ['en', 'ja'], ['ja', 'cy', 'en'], ['ko', 'ja'])], [None, 'es', 'da', 'en', 'en', None])
+        with self.assertRaises(Bad): decide(['ja', 'ja', 'en'])
+    def test_words(self):
+        w = text.to_words([' He', 'llo', ',', ' you', '.'], [0, .1, .2, .5, .7], 10, 12)
+        self.assertEqual([x[2] for x in w], ['Hello,', 'you.']); self.assertEqual(w[0][0], 10); self.assertLessEqual(w[0][1], w[1][0]); self.assertLessEqual(w[1][1], 12)
+    def test_cues(self):
+        w = [[i * .5, i * .5 + .4, 'word.' if i % 10 == 9 else 'word'] for i in range(100)]; c = text.cues(w)
+        self.assertEqual(sum(len(x['text'].split()) for x in c), 100); self.assertTrue(all(len(x['text']) <= 85 and x['end'] - x['start'] <= 6.6 for x in c))
+        self.assertEqual(len(text.paragraphs(c).split()), 100); self.assertEqual(text.cues([]), []); self.assertEqual(text.paragraphs([]), '')
+    def test_formats(self):
+        c = [dict(start=3661.5, end=3662, text='Hi')]
+        self.assertEqual(text.srt(c), '1\n01:01:01,500 --> 01:01:02,000\nHi\n'); self.assertEqual(text.vtt(c), 'WEBVTT\n\n01:01:01.500 --> 01:01:02.000\nHi\n')
+        self.assertEqual(text.script('Привет ok'), 'cyrillic'); self.assertIsNone(text.script('123'))
+    def test_language(self):
+        self.assertEqual(text.language('Se trata de los reyes que por una vez fueron y para el papa'), 'es'); self.assertEqual(text.language('This is the memory that was from the school'), 'en')
+        self.assertIsNone(text.language('Tesla Berlin')); w = text.spread('uno dos', 1, 3); self.assertEqual((w[0][0], w[-1][1]), (1, 3))
+unittest.main()

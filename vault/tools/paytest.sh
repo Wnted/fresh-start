@@ -8,7 +8,7 @@ sed -i "s/return this.isAtHome ? this.pricingInfo\[eventName\]?.price : 1;/retur
 grep -q "return this.pricingInfo\[eventName\]?.price;" node_modules/apify/dist/charging.js || { echo "SDK changed: patch failed"; exit 1; }
 rm -rf storage/datasets; mkdir -p storage/key_value_stores/default; echo "$3" > storage/key_value_stores/default/INPUT.json
 ev() { echo "\"$1\":{\"eventPriceUsd\":$2,\"eventTitle\":\"$1\"}"; }
-export APIFY_ACTOR_PRICING_INFO="{\"pricingModel\":\"PAY_PER_EVENT\",\"pricingPerEvent\":{\"actorChargeEvents\":{$(ev apify-default-dataset-item 0),$(ev lead 0.01),$(ev carrier-check 0.005),$(ev carrier-unchanged 0.001),$(ev company-report 0.01),$(ev company-unchanged 0.002)}}}"
+export APIFY_ACTOR_PRICING_INFO="{\"pricingModel\":\"PAY_PER_EVENT\",\"pricingPerEvent\":{\"actorChargeEvents\":{$(ev apify-default-dataset-item 0),$(ev job 0.002),$(ev companies-searched 0.001),$(ev lead 0.01),$(ev carrier-check 0.005),$(ev carrier-unchanged 0.001),$(ev company-report 0.01),$(ev company-unchanged 0.002)}}}"
 PRE=${4:-"{}"}; export APIFY_CHARGED_ACTOR_EVENT_COUNTS="$PRE"
 export ACTOR_MAX_TOTAL_CHARGE_USD=$2 ACTOR_USE_CHARGING_LOG_DATASET=1 ACTOR_TEST_PAY_PER_EVENT=1 CRAWLEE_PURGE_ON_START=0
 node src/main.js 2>&1 | grep -vE 'System info' | tail -4

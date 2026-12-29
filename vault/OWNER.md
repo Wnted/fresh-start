@@ -1,9 +1,9 @@
 # What only the owner can do
-Three products are built and tested. Selling needs an account in your name. Cost: 0.
+Five products are built and tested. Selling needs an account in your name. Cost: 0.
 
 1. **Create an account**: https://console.apify.com/sign-up (the free plan is enough to start). The username is shown in the store.
 2. **Accept the store terms**: read https://docs.apify.com/legal/store-publishing-terms-and-conditions and accept them in the Console when it asks (the *Publishing* tab of an Actor).
-3. **Publish all three with one command.** Copy your API token from https://console.apify.com/settings/integrations. On a computer with this folder and Node 20 or newer (https://nodejs.org), run:
+3. **Publish all five with one command.** Copy your API token from https://console.apify.com/settings/integrations. On a computer with this folder and Node 20 or newer (https://nodejs.org), run:
    `node vault/tools/publish.mjs`
    Paste the token when asked; it is not saved. The command uploads, builds, does a small test run, sets the prices and makes the products **public**. Add `--private` to look at them first. If something fails, it says what; running it again is safe.
    **Or let the chats do it (no computer needed, and they can also fix, reprice and update later):** give the system that starts these chats a secret environment variable named `APIFY_TOKEN` with that token. Do steps 1 and 2 first. Know that a chat then has full access to that Apify account, so use an account only for this. Never write the token in a file here.
@@ -15,6 +15,8 @@ Optional: a logo per product (*Publishing* → *Display information*). Never put
 Actor → *Publishing* → *Monetization* → *Pay per event*. Add these events, **remove** `apify-default-dataset-item` (otherwise buyers pay twice), keep `apify-actor-start` at its default. Then publish.
 | Folder | Events (first one = primary) |
 |---|---|
+| `actor-ats-jobs` | `job` **$0.002**; `companies-searched` **$0.001** |
 | `actor-hiring-signals` | `company-report` **$0.01**; `company-unchanged` **$0.002** |
 | `actor-carrier-signals` | `lead` **$0.01** |
 | `actor-carrier-check` | `carrier-check` **$0.005**; `carrier-unchanged` **$0.001** |
+| `actor-transcribe` | `audio-minute` **$0.004** (also set memory to 4096 MB) |

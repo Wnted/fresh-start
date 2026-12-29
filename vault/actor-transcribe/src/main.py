@@ -1,0 +1,89 @@
+import asyncio, hashlib, math, os, sys, tempfile, urllib.error
+from datetime import datetime, timezone
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from apify import Actor
+import feeds, text
+from audio import RATE, Bad, Engine, decode, download
+
+EVENT = 'audio-minute'
+key = lambda s: hashlib.sha256(s.strip().encode()).hexdigest()[:40]
+lines = lambda x: list(dict.fromkeys(str(s).strip() for s in x or [] if str(s).strip()))
+
+
+def why(e):
+    if isinstance(e, (Bad, ValueError)): return str(e)
+    if isinstance(e, urllib.error.HTTPError): return f'The server answered with error {e.code}'
+    if isinstance(e, (urllib.error.URLError, OSError)): return f'The link could not be opened ({getattr(e, "reason", None) or e})'
+    return f'Unexpected problem ({type(e).__name__})'
+
+
+async def retry(f, *a):
+    for k in range(3):
+        try: return await asyncio.to_thread(f, *a)
+        except (Bad, ValueError): raise
+        except OSError as e:
+            if k == 2 or (isinstance(e, urllib.error.HTTPError) and e.code < 500 and e.code != 429): raise
+        await asyncio.sleep(3 * 2 ** k)
+
+
+async def main():
+    async with Actor:
+        inp = await Actor.get_input() or {}
+        only_new = bool(inp.get('onlyNew')); max_min = int(inp.get('maxMinutesPerFile') or 0); formats = inp.get('formats', ['segments']) or []; lang = inp.get('language') if inp.get('language') not in (None, '', 'auto') else None
+        shows, files = lines(inp.get('podcasts')), lines(inp.get('files'))
+        if not shows and not files: await Actor.fail(status_message='Add at least one podcast or file link.'); return
+        memory = await Actor.open_key_value_store(name='transcripts-seen') if only_new else None
+        # Finished work of this run, so a run that Apify moves to another server does not do or charge it twice.
+        done = set(await Actor.get_value('DONE') or []); jobs = []; bad = 0
+
+        async def error(row, msg):
+            nonlocal bad
+            bad += 1; Actor.log.warning(f"{row.get('title') or row.get('input')}: {msg}"); await Actor.push_data({**row, 'error': msg})
+
+        async def remember(k, ids):
+            if memory and ids: await memory.set_value(k, list(dict.fromkeys([*(await memory.get_value(k) or []), *ids]))[-20000:])
+
+        for s in shows:
+            try: name, _, eps = await retry(feeds.load, s)
+            except Exception as e: await error({'input': s}, why(e)); continue
+            k = 'show-' + key(s); seen = await memory.get_value(k) if memory else None
+            todo, old = feeds.pick(eps, seen, lines(inp.get('episodeWords')), max(1, int(inp.get('maxEpisodes') or 1)))
+            await remember(k, old)
+            if not eps: await error({'input': s, 'podcast': name}, 'This feed has no episodes with audio')
+            jobs += [dict(k=k, id=e['id'], row=dict(input=s, podcast=name, title=e['title'], publishedAt=e['publishedAt'], episodeUrl=e['episodeUrl'], audioUrl=e['audioUrl'])) for e in todo]
+        seen = set(await memory.get_value('files') or []) if memory else set()
+        for f in files:
+            u = feeds.web(f)
+            if not u: await error({'input': f}, 'This is not a link'); continue
+            if key(u) not in seen: jobs.append(dict(k='files', id=key(u), row=dict(input=f, title=os.path.basename(u.split('?')[0]) or None, audioUrl=u)))
+
+        engine = None; n = minutes = 0; limit = False
+        for i, j in enumerate(jobs):
+            tag = f"{j['k']}/{j['id']}"
+            if tag in done: continue
+            can = Actor.get_charging_manager().calculate_max_event_charge_count_within_limit(EVENT)
+            if can is not None and can < 1: limit = True; break
+            name = (j['row']['title'] or 'file')[:60]; at = f'{i + 1} of {len(jobs)}'
+            await Actor.set_status_message(f'{at}: loading {name}')
+            with tempfile.TemporaryDirectory() as d:
+                try:
+                    await retry(download, j['row']['audioUrl'], f'{d}/in')
+                    cap = min([x for x in (max_min, can) if x] or [0]) * 60 or None
+                    pcm, full = await asyncio.to_thread(decode, f'{d}/in', f'{d}/raw', cap); os.remove(f'{d}/in')
+                    if engine is None: engine = await asyncio.to_thread(Engine, max(1, int(os.environ.get('ACTOR_MEMORY_MBYTES') or 4096) // 4096))
+                    await Actor.set_status_message(f'{at}: transcribing {name}')
+                    words, spoken = await asyncio.to_thread(engine.words, pcm, lang)
+                except Exception as e: await error(j['row'], why(e)); continue
+                secs = len(pcm) / RATE; del pcm
+            if not words: await error(j['row'], 'No speech was found'); continue
+            cs = text.cues(words); body = text.paragraphs(cs); count = max(1, math.ceil(secs / 60 - 0.02))
+            cut = bool(cap and full and full > secs + 1)
+            row = {**j['row'], 'language': spoken, 'text': body, 'wordCount': len(body.split()), 'durationSeconds': round(full or secs), 'transcribedSeconds': round(secs), 'complete': not cut,
+                   **({'segments': cs} if 'segments' in formats else {}), **({'srt': text.srt(cs)} if 'srt' in formats else {}), **({'vtt': text.vtt(cs)} if 'vtt' in formats else {}),
+                   'transcribedAt': datetime.now(timezone.utc).isoformat(timespec='seconds')}
+            await Actor.push_data(row); await Actor.charge(EVENT, count=count)
+            done.add(tag); await Actor.set_value('DONE', list(done)); await remember(j['k'], [j['id']]); n += 1; minutes += count
+        await Actor.set_status_message(f"{n} transcripts, {minutes} minutes of audio{f', {bad} problems' if bad else ''}{'. Stopped at your maximum cost per run' if limit else ''}.", is_terminal=True)
+
+
+asyncio.run(main())

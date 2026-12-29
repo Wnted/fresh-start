@@ -1,0 +1,40 @@
+# Career site jobs: search Greenhouse, Ashby, Workable, Personio and Recruitee job boards
+
+Search open jobs by **title and location** across more than **13,000 companies** (about 350,000 open jobs, December 2026). Jobs are read **live from the companies' own job boards** during your run, so you do not get old copies.
+
+Made for job boards, recruiters, sales teams that look for hiring companies, and job seekers with an alert.
+
+## What you get
+One row per job: `title`, `company`, `location`, `workplaceType`, `remote`, `department`, `employmentType`, `salaryMin`, `salaryMax`, `salaryCurrency`, `salaryPeriod`, `postedAt`, `url`, `applyUrl` and the full `description` as text.
+
+## Price
+- **$2 per 1,000 jobs**, description and salary included
+- $0.001 per started 100 companies searched
+
+A search for 100 common jobs usually needs few companies. A rare title can need all of them, which costs a few cents. Set a maximum cost per run and the run stops there.
+
+## Daily alerts with only new jobs
+1. Fill in your search and turn on **Only new jobs since the last run**.
+2. Save it as a task and add a schedule.
+3. Connect a webhook, Zapier, Make or Google Sheets.
+
+The memory belongs to the search: the same titles, locations and companies share it.
+
+## How the search works
+- A job is found when its title has all words of one of your lines. `engineer` also finds `engineers`, but not `engineering`.
+- Seven systems are read: **Greenhouse, Ashby, Workable, Personio, Recruitee, Pinpoint and Lever**. Personio and Recruitee bring many companies in Germany, the Netherlands and the rest of Europe.
+- Companies whose known jobs fit your search are read first. The run stops at your maximum number of jobs or companies. Raise **Maximum number of companies** to find more.
+- Locations understand countries, US states and cities: `Texas` also finds `Austin, TX`, and `Germany` also finds an office that is only called `Berlin`.
+- For certain companies only, enter their names or job board links. Lever companies are only searched when you paste their link.
+
+## Good to know
+- When a job board system refuses requests because it is busy, its companies are skipped so your run still ends. The final message says how many could not be read.
+- This is not every job on the internet: it covers the companies in the list, many of them technology companies and startups.
+- Salary is only filled when the company publishes it. For Greenhouse, Workable and Personio it is read from the description.
+- Ashby, Lever and Pinpoint do not give the company's name, so it is made from the job board address and may be written a little differently.
+- `postedAt` is the first publishing date. Some companies keep a job open for years: use **Posted within the last days**. Pinpoint gives no date, so its jobs are left out when you use that filter.
+- Most systems are read slowly on purpose, to respect their limits. Large searches can take several minutes.
+- Not affiliated with any of these systems.
+
+## Problems or wishes
+Open an issue on the **Issues** tab.

@@ -38,6 +38,9 @@ const inputs = [...new Set(companies.map((s) => String(s).trim()).filter(Boolean
 if (!inputs.length) await Actor.exit('Add at least one company website.', { exitCode: 1 });
 const store = await Actor.openKeyValueStore('hiring-signals-last');
 const key = (x) => createHash('sha256').update(x.host ?? `${x.board.ats}/${x.board.slug}`.toLowerCase()).digest('hex').slice(0, 40);
+// Paid events go out one at a time: the SDK checks the buyer's budget before it charges, so events at the same moment would hand out unpaid rows.
+let line = Promise.resolve();
+const paid = (fn) => { const r = line.then(() => (limit ? { chargedCount: 0, eventChargeLimitReached: true } : fn())); line = r.catch(() => {}); return r; };
 let checked = 0; let reported = 0; let missed = 0; let limit = false;
 const seen = new Set();
 
@@ -63,8 +66,8 @@ async function one(x) {
         let res;
         if (!onlyChanges || changed) {
             reported++;
-            res = await Actor.pushData({ company: x.text, found: true, ...r, jobBoard: board.ats, jobBoardId: board.slug, checkedAt: new Date().toISOString(), ...(includeAllRoles ? { roles: all } : {}) }, 'company-report');
-        } else res = await Actor.charge({ eventName: 'company-unchanged' });
+            res = await paid(() => Actor.pushData({ company: x.text, found: true, ...r, jobBoard: board.ats, jobBoardId: board.slug, checkedAt: new Date().toISOString(), ...(includeAllRoles ? { roles: all } : {}) }, 'company-report'));
+        } else res = await paid(() => Actor.charge({ eventName: 'company-unchanged' }));
         // Not delivered because the buyer's limit was reached: keep the old memory so the change is reported next time.
         if (res?.eventChargeLimitReached && res.chargedCount === 0) { limit = true; if (!onlyChanges || changed) reported--; return null; }
         checked++;

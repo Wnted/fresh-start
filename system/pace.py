@@ -5,6 +5,7 @@
   pace.py hook FILE   hook inside a round: stops the work at 95%, and says when the chat is too big"""
 import json, os, sys, time, urllib.error, urllib.request
 CAP, NEAR, AHEAD, WEEK, OLD, BIG = 95, 85, 5, 7 * 86400, 1800, 120_000
+MODELS = "claude-haiku-4-5", "claude-haiku-5-5", "claude-sonnet-5-6"   # the next one when one is retired
 PRE = "anthropic-ratelimit-unified-"
 
 
@@ -14,7 +15,14 @@ def parse(h, now):
 
 
 def read(now):
-    body = {"model": "claude-haiku-4-5", "max_tokens": 1, "system": "You are Claude Code, Anthropic's official CLI for Claude.", "messages": [{"role": "user", "content": "hi"}]}
+    for m in MODELS:
+        try: return ask(m, now)
+        except Exception as e: last = e
+    raise last
+
+
+def ask(model, now):
+    body = {"model": model, "max_tokens": 1, "system": "You are Claude Code, Anthropic's official CLI for Claude.", "messages": [{"role": "user", "content": "hi"}]}
     q = urllib.request.Request("https://api.anthropic.com/v1/messages", json.dumps(body).encode(), {
         "Authorization": "Bearer " + os.environ["CLAUDE_CODE_OAUTH_TOKEN"], "anthropic-beta": "oauth-2025-04-20", "anthropic-version": "2023-06-01", "content-type": "application/json"})
     try: h = urllib.request.urlopen(q, timeout=30).headers

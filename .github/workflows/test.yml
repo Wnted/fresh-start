@@ -11,4 +11,5 @@ jobs:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - run: python3 system/test_system.py
+      - run: bash system/test_save.sh
       - run: bash system/test_wall.sh

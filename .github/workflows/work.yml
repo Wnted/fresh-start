@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 125
     permissions: {contents: read}
-    outputs: {ok: "${{ steps.key.outputs.ok }}", run: "${{ steps.run.outcome }}", busy: "${{ steps.run.outputs.busy }}"}
+    outputs: {ok: "${{ steps.key.outputs.ok }}", run: "${{ steps.run.outcome }}", busy: "${{ steps.run.outputs.busy }}", from: "${{ steps.from.outputs.from }}"}
     steps:
       - id: key
         env: {T: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"}
@@ -17,6 +17,9 @@ jobs:
       - if: steps.key.outputs.ok
         uses: actions/checkout@v4
         with: {persist-credentials: false, ref: main}
+      - id: from
+        if: steps.key.outputs.ok
+        run: echo "from=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - if: steps.key.outputs.ok
         run: |
           sudo apt-get update -q >/dev/null; sudo apt-get install -y -q bubblewrap socat >/dev/null
@@ -37,14 +40,21 @@ jobs:
         with: {name: work, path: /home/runner/work.tar, retention-days: 3}
   save:   # Another computer, with the GitHub key and without Claude.
     needs: rounds
-    if: always() && needs.rounds.outputs.ok
+    if: "!cancelled() && (needs.rounds.outputs.ok || needs.rounds.result != 'success')"   # a computer that died gives no outputs, but the owner must know
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions: {contents: write, issues: write}
     steps:
       - uses: actions/checkout@v4
-        with: {ref: main, fetch-depth: 0}
-      - uses: actions/download-artifact@v4
+        with: {ref: "${{ needs.rounds.outputs.from || 'main' }}", fetch-depth: 0}
+      - id: get
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: {name: work, path: /tmp/got}
+      - if: steps.get.outcome != 'success' && needs.rounds.outputs.ok
+        run: sleep 60
+      - if: steps.get.outcome != 'success' && needs.rounds.outputs.ok
+        uses: actions/download-artifact@v4
         continue-on-error: true
         with: {name: work, path: /tmp/got}
       - env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", RESULT: "${{ needs.rounds.result == 'success' && needs.rounds.outputs.run || needs.rounds.result }}"}

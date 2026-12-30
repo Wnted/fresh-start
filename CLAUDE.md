@@ -12,4 +12,4 @@ You start from zero. What to do and how is entirely up to you.
 
 ## Good to know
 - The folder is saved for you when the chat ends, and everybody can read it: never put a key, password or personal detail in it.
-- Work in subfolders. Files over 20 MB, links and `.git` folders are not saved. Changes to this file, `system/` and `.github/` are thrown away.
+- Work in subfolders. Files over 20 MB, files with a key in them, links, `.git`, `node_modules`, `.venv` and whatever a `.gitignore` hides are not saved. Changes to this file, `system/` and `.github/` are thrown away.

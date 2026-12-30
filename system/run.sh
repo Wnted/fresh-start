@@ -2,7 +2,7 @@
 # Rounds back to back until the pacer or the clock says stop. Every round is a new chat. Usage: run.sh FOLDER (gets the work)
 # Ends with 1 when something broke, so the saving computer can tell the owner.
 set -uo pipefail
-W=$1; U=/opt/pace/usage.json; BEGAN=$(date +%s); LIMIT=${LIMIT:-100}; MINROUND=${MINROUND:-60}; bad=0; busy=0; short=0
+W=$1; U=/opt/pace/usage.json; BEGAN=$(date +%s); LIMIT=${LIMIT:-60}; MINROUND=${MINROUND:-60}; bad=0; busy=0; short=0
 sudo rm -rf /opt/pace; sudo install -d -o "$(id -un)" -m 755 /opt/pace
 fail() { echo "::error::$1"; bad=1; }
 reading() { python3 -I "$W/system/pace.py" read $U || { sleep "${RETRY:-60}"; python3 -I "$W/system/pace.py" read $U; }; }

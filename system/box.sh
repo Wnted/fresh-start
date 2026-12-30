@@ -29,12 +29,16 @@ case "$1" in
   save)
     clear_out
     if sudo test -L /box/work || ! sudo test -d /box/work; then echo "::error::the work folder was replaced, not saved"; exit 1; fi
-    big=$(cd / && sudo find /box/work -xdev -type f -size +20M -not -path '*/node_modules/*' -not -path '*/.venv/*' -not -path '*/.git/*' -printf '%P\n' -delete)
+    big=$(cd / && sudo find /box/work -xdev -type f -size +20M -not -path '*/node_modules/*' -not -path '*/.venv/*' -not -path '*/.git/*' -printf '%P\n')
     sudo find /box/work -maxdepth 1 -type f -empty -delete   # empty placeholders of the sandbox
     if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then   # others can read the folder: a file with the key in it never leaves
       printf '%s\n' "$CLAUDE_CODE_OAUTH_TOKEN" | sudo grep -rlZF -f /dev/stdin /box/work | sudo xargs -0r rm -fv -- | sed 's/^/::warning::had the key in it: /' || true
     fi
-    sudo rsync -a --delete --no-links --no-specials --no-devices "${CLOSED[@]}" --chown="$(id -un):$(id -gn)" /box/work/ "$2/"
+    # the same for other keys: a real one looks like this
+    KEYS='-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40}|sk-ant-[A-Za-z0-9_-]{40}|sk_live_[A-Za-z0-9]{20}|AKIA[0-9A-Z]{16}|apify_api_[A-Za-z0-9]{30}|xox[baprs]-[A-Za-z0-9-]{20}'
+    sudo grep -rlZE -e "$KEYS" /box/work --exclude-dir=node_modules --exclude-dir=.venv | sudo xargs -0r rm -fv -- | sed 's/^/::warning::had a key in it: /' || true
+    # --max-size: a file that grew too big keeps its last saved copy
+    sudo rsync -a --delete --max-size=20m --chmod=u+rwX --no-links --no-specials --no-devices "${CLOSED[@]}" --chown="$(id -un):$(id -gn)" /box/work/ "$2/"
     rm -f "$2/vault/TOO-BIG.md"
-    [ -z "$big" ] || { echo "::warning::too big, not saved: $big"; mkdir -p "$2/vault"; printf '# Not saved: over 20 MB\n%s\n' "$big" > "$2/vault/TOO-BIG.md"; } ;;
+    [ -z "$big" ] || { echo "::warning::too big, not saved: $big"; mkdir -p "$2/vault"; printf '# Not saved: over 20 MB (an older, smaller copy stays if there was one)\n%s\n' "$big" > "$2/vault/TOO-BIG.md"; } ;;
 esac

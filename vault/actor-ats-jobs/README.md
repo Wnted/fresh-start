@@ -39,5 +39,24 @@ The memory belongs to the search: the same titles, locations and companies share
 - Most systems are read slowly on purpose, to respect their limits. Large searches can take several minutes.
 - Not affiliated with any of these systems.
 
+<!-- api -->
+## Use it from code or an AI agent
+```bash
+curl -X POST "https://api.apify.com/v2/actors/{{ACTOR~}}/run-sync-get-dataset-items" \
+  -H "Authorization: Bearer YOUR_APIFY_TOKEN" -H "Content-Type: application/json" \
+  -d '{"jobTitles": ["data engineer"], "locations": ["Germany"], "maxResults": 100}'
+```
+This waits for the rows, up to 5 minutes. For longer runs start the Actor and read its dataset afterwards: the **API** tab has code for Python and JavaScript. AI agents can use it through Apify's MCP server: `https://mcp.apify.com/?tools={{ACTOR}}`.
+
+## Questions
+**Is there a jobs API without a login to each site?** Yes. You only need an Apify account. One call searches all the job board systems named above, and you never log in to any of them.
+
+**Can I get all open jobs of one company?** Yes. Put its name or job board link in **Only these companies** and leave the job titles empty.
+
+**Does it read LinkedIn or Indeed?** No. It reads the companies' own job boards, so the apply links go straight to the employer.
+
+**How fresh are the jobs?** They are read during your run.
+<!-- /api -->
+
 ## Problems or wishes
 Open an issue on the **Issues** tab.

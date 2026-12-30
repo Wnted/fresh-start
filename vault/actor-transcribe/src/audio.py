@@ -3,7 +3,7 @@ import collections, os, re, subprocess, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import sherpa_onnx as so
-from feeds import UA
+from feeds import UA, filename
 from speakers import Voices
 from text import foreign, language, script, spread, to_words
 
@@ -19,7 +19,7 @@ class Bad(Exception):
 def download(url, path, limit=3_000_000_000):
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=90) as r:
         if re.match(r'text/html|application/json', r.headers.get('Content-Type') or ''):
-            raise Bad('This link opens a web page, not an audio or video file. Use the direct link to the file')
+            raise Bad('This link opens a web page, not an audio or video file. Use the direct link to the file. A Google Drive or Dropbox file must be shared with anyone who has the link')
         n = 0
         with open(path, 'wb') as f:
             while b := r.read(1 << 20):
@@ -28,6 +28,7 @@ def download(url, path, limit=3_000_000_000):
                 f.write(b)
         want = r.headers.get('Content-Length')
         if want and n < int(want): raise OSError('the download broke off')
+        return filename(r.headers.get('Content-Disposition'))
 
 
 def decode(path, raw, max_seconds=None):
@@ -40,8 +41,15 @@ def decode(path, raw, max_seconds=None):
     return np.memmap(raw, dtype=np.int16, mode='r'), (int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3])) if m else None
 
 
-def speech(pcm):
-    """Speech parts as (start, end) in samples."""
+def louder(pcm, target=1500, most=60, step=RATE // 10, reach=20):
+    """The sound with quiet passages amplified, by the loudest moments within two seconds. Loud parts stay as they are."""
+    k = -(-len(pcm) // step); level = np.array([np.sqrt((pcm[i * step:(i + 1) * step].astype(np.float32) ** 2).mean()) for i in range(k)])
+    near = np.lib.stride_tricks.sliding_window_view(np.pad(level, reach), 2 * reach + 1)
+    g = np.clip(target / np.maximum(np.partition(near, -4, axis=1)[:, -4], 1), 1, most)
+    return np.clip(pcm * np.interp(np.arange(len(pcm)), (np.arange(k) + 0.5) * step, g), -32768, 32767).astype(np.int16)
+
+
+def detect(pcm):
     c = so.VadModelConfig(); c.sample_rate = RATE; c.silero_vad.model = f'{MODEL}/vad.onnx'
     c.silero_vad.threshold = 0.4; c.silero_vad.min_silence_duration = 0.3; c.silero_vad.min_speech_duration = 0.1; c.silero_vad.max_speech_duration = 18
     v = so.VoiceActivityDetector(c, buffer_size_in_seconds=60); out = []
@@ -51,6 +59,18 @@ def speech(pcm):
         v.accept_waveform(pcm[i:i + 512].astype(np.float32) / 32768); take()
     v.flush(); take()
     return out
+
+
+def speech(pcm, longest=300):
+    """Speech parts as (start, end) in samples. The detector misses speakers who are far quieter than the one before, so the gaps are listened to again, amplified."""
+    parts = detect(pcm); out = list(parts); at = 0
+    for a, b in [*parts, (len(pcm), len(pcm))]:
+        while a - at > RATE:
+            end = min(a, at + longest * RATE); x = pcm[at:end]
+            if np.abs(x[::7].astype(np.int32)).max() > 8: out += [(at + p, min(at + q, end)) for p, q in detect(louder(x)) if q - p > 0.8 * RATE]
+            at = end
+        at = max(at, b)
+    return sorted(out)
 
 
 def quiet(pcm, a, b):
@@ -81,9 +101,14 @@ def chunks(parts, total, longest=24, gap=3.0, short=8, pad=0.25):
     return [(max(0, a - p, (out[i - 1][1] + a) // 2 if i else 0), min(total, b + p, (b + out[i + 1][0]) // 2 if i + 1 < len(out) else total)) for i, (a, b) in enumerate(out)]
 
 
-SUPPORTED = set('en es de fr it pt nl pl uk ru cs sk sl hr bg ro hu el da sv fi et lv lt mt'.split())
+# Greek is left out on purpose: the model has no letter ς and got 39% of the words wrong.
+SUPPORTED = set('en es de fr it pt nl pl uk ru cs sk sl hr bg ro hu da sv fi et lv lt mt'.split())
 # Close relatives that the model writes down more or less; every other language would only give nonsense.
 NEAR = dict(gl='es', no='da', nn='da', bs='hr', sr='hr', mk='bg', be='ru', ca='es', oc='fr', lb='de', af='nl', la='it')
+
+
+# Languages that are read in shorter pieces (seconds): on 24 the model slides into English in most French and Spanish talk, and Polish has more errors. The others are a little better on 24.
+SHORT = dict(es=12, pl=12, fr=9)
 
 
 def decide(votes):
@@ -106,12 +131,16 @@ class Engine:
     def hear(self, pcm, c):
         s = self.lid.create_stream(); s.accept_waveform(RATE, pcm[c[0]:c[1]].astype(np.float32) / 32768); return self.lid.compute(s)
 
-    def listen(self, pcm, cs, hint=None, guess=None, places=7):
+    def votes(self, pcm, cs, places=7):
+        """The languages heard in up to seven places of the file."""
+        good = [c for c in cs if c[1] - c[0] >= 6 * RATE] or cs; pick = [good[i * len(good) // min(places, len(good))] for i in range(min(places, len(good)))]
+        return list(self.pool.map(lambda c: self.hear(pcm, c), pick))
+
+    def listen(self, pcm, cs, votes, hint=None, guess=None):
         """The language of the file, judged by the sound in up to seven places, and the language per piece. Podcasts often have English
         advertisements around another language, so when places differ, or the feed (hint) names another language, every piece is judged.
         guess = language of the text per piece: the model only slides into English, so clear text in another heard language needs no judging."""
-        good = [c for c in cs if c[1] - c[0] >= 6 * RATE] or cs; pick = [good[i * len(good) // min(places, len(good))] for i in range(min(places, len(good)))]
-        votes = list(self.pool.map(lambda c: self.hear(pcm, c), pick)); main = decide(votes); heard = {NEAR.get(v, v) for v in votes} & SUPPORTED
+        main = decide(votes); heard = {NEAR.get(v, v) for v in votes} & SUPPORTED
         if hint in SUPPORTED and hint != main: heard.add(hint)
         if len(heard) < 2: return main, [main] * len(cs)
         guess = guess or [None] * len(cs); each = [NEAR.get(v, v) for v in self.pool.map(lambda x: x[1] if x[1] in heard - {'en'} else self.hear(pcm, x[0]), zip(cs, guess))]; n = collections.Counter(each)
@@ -124,8 +153,12 @@ class Engine:
         """Canary is told the language, Parakeet guesses it. Slower and without times, so only for repairs."""
         if lang not in self.canary:
             self.canary[lang] = so.OfflineRecognizer.from_nemo_canary(encoder=f'{MODEL}/canary-encoder.int8.onnx', decoder=f'{MODEL}/canary-decoder.int8.onnx', tokens=f'{MODEL}/canary-tokens.txt', num_threads=1, src_lang=lang, tgt_lang=lang)
-        r = self.canary[lang]; s = r.create_stream(); s.accept_waveform(RATE, pcm[a:b].astype(np.float32) / 32768); r.decode_stream(s)
-        return spread(re.sub(r'\s*<unk>\s*', ' ', s.result.text), a / RATE + 0.25, b / RATE - 0.25)
+        r = self.canary[lang]; out = []
+        # Up to 12 seconds at a time: longer pieces take 1.4 to 2.4 times as long, and in French twice as many words were wrong.
+        for x, y in shorten(pcm, [(a, b)], 12):
+            s = r.create_stream(); s.accept_waveform(RATE, pcm[x:y].astype(np.float32) / 32768); r.decode_stream(s)
+            out += spread(re.sub(r'\s*<unk>\s*', ' ', s.result.text), x / RATE + 0.25 * (x == a), y / RATE - 0.25 * (y == b))
+        return out
 
     def read(self, pcm, a, b):
         s = self.r.create_stream(); s.accept_waveform(RATE, pcm[a:b].astype(np.float32) / 32768); self.r.decode_stream(s)
@@ -149,7 +182,10 @@ class Engine:
 
     def words(self, pcm, lang=None, hint=None):
         """lang = chosen by the user, otherwise it is heard; hint = the language the feed names. Returns (words, language or None)."""
-        self.parts = speech(pcm); cs = chunks(shorten(pcm, self.parts), len(pcm)); res = list(self.pool.map(lambda c: self.read(pcm, *c), cs))
+        self.parts = speech(pcm); cs = chunks(shorten(pcm, self.parts), len(pcm)); votes = [] if lang else self.votes(pcm, cs)
+        size = min(SHORT.get(k, 24) for k in (lang, hint, *(NEAR.get(v, v) for v in votes)))
+        if size < 24: cs = chunks(shorten(pcm, self.parts, size), len(pcm), size, short=min(8, size * 2 // 3))
+        res = list(self.pool.map(lambda c: self.read(pcm, *c), cs))
         said = lambda w: ' '.join(x[2] for x in w)
         # A piece in another alphabet than the rest is nearly always a wrong guess of the language: read it again together with its neighbour.
         kinds = [script(said(w)) for w in res]; count = collections.Counter(k for k in kinds if k); main = None
@@ -163,13 +199,17 @@ class Engine:
                     if inside and script(said(w)) == main and script(said(inside)) == main: res[i] = inside; break
         # Within the Latin alphabet the model sometimes slides into English. Such pieces are read again with the language fixed.
         guess = [language(said(w)) for w in res]
-        lang, each = (lang, [lang] * len(cs)) if lang else self.listen(pcm, cs, hint, guess)
+        lang, each = (lang, [lang] * len(cs)) if lang else self.listen(pcm, cs, votes, hint, guess)
+        # The sound of Maltese is taken for Italian; its text is unmistakable.
+        if guess.count('mt') > len(cs) / 2: lang, each = 'mt', ['mt'] * len(cs)
         todo = [i for i, g in enumerate(guess) if each[i] in ('en', 'es', 'de', 'fr') and res[i] and g != each[i] and (g or (each[i] != 'en' and foreign(said(res[i]), each[i])))]
+        fixed = set()
         if todo:
             first = {i: self.forced(pcm, *cs[i], l) for l, i in {each[i]: i for i in todo}.items()} # loads each model once, before the threads use it
             for i, w in zip(todo, self.pool.map(lambda i: first[i] if i in first else self.forced(pcm, *cs[i], each[i]), todo)):
-                if len(w) >= 0.4 * len(res[i]): res[i] = w
+                if len(w) >= 0.4 * len(res[i]): res[i] = w; fixed.add(i)
+        # Canary cannot slide: English words left in its text are names and titles.
         if main in (None, 'latin'):
-            todo = [i for i, w in enumerate(res) if w and each[i] not in (None, 'en') and foreign(said(w), each[i])]
+            todo = [i for i, w in enumerate(res) if w and i not in fixed and each[i] not in (None, 'en') and foreign(said(w), each[i])]
             for i, w in zip(todo, self.pool.map(lambda i: self.reread(pcm, *cs[i], res[i], each[i]), todo)): res[i] = w
         return [x for w in res for x in w], lang

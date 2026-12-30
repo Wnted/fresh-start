@@ -1,0 +1,22 @@
+{
+ "actor-ats-jobs": {
+  "seoTitle": "Career Site Jobs API: Greenhouse, Ashby & more",
+  "seoDescription": "Search live jobs from 19,500+ company career sites by title, location, salary and keyword. Full descriptions, apply links, daily new jobs. $2 per 1,000."
+ },
+ "actor-transcribe": {
+  "seoTitle": "Audio to Text & Podcast Transcription, MP3, SRT",
+  "seoDescription": "Transcribe podcasts, MP3, MP4 and other audio or video files to text, SRT and VTT. Paste an RSS feed or file link. Speaker labels. $0.006 per minute."
+ },
+ "actor-hiring-signals": {
+  "seoTitle": "Hiring Signals API: Company Jobs Monitor",
+  "seoDescription": "Paste company websites and see open roles by team, new and closed jobs since the last run, and leadership hires. One row per company, $0.01 per report."
+ },
+ "actor-carrier-signals": {
+  "seoTitle": "Trucking Leads: New MC Authority & Renewals",
+  "seoDescription": "Trucking company leads from live FMCSA data: new MC authority, lapsed insurance and policy renewals, with email, phone, fleet size and insurer. $0.01 each."
+ },
+ "actor-carrier-check": {
+  "seoTitle": "FMCSA Carrier Lookup API: USDOT, MC, Insurance",
+  "seoDescription": "Look up USDOT and MC numbers in bulk: authority, liability insurance on file, scheduled cancellations and safety rating. Alerts for carriers that changed."
+ }
+}

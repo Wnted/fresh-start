@@ -11,7 +11,7 @@ async function soql(id, query) {
     for (let k = 0; k < 12; k++) {
         try {
             const r = await fetch(`https://data.transportation.gov/resource/${id}.json?$query=${encodeURIComponent(query)}`, {
-                headers: appToken ? { 'X-App-Token': appToken } : {}, signal: AbortSignal.timeout(60000) });
+                headers: appToken ? { 'X-App-Token': appToken } : {}, signal: AbortSignal.timeout(k < 2 ? 25000 : 60000) });
             if (r.ok) return await r.json();
             last = `HTTP ${r.status} ${(await r.text()).slice(0, 200)}`;
             if (r.status < 500 && r.status !== 429) break;
@@ -27,7 +27,7 @@ const group = (rows, k) => Map.groupBy(rows, (r) => dot(r[k]));
 const inputs = [...new Set(raw.map((s) => String(s).trim()).filter(Boolean))].map((text) => ({ text, id: parseId(text) }));
 if (!inputs.length) await Actor.exit('Add at least one USDOT or MC number.', { exitCode: 1 });
 const store = onlyChanges ? await Actor.openKeyValueStore('carrier-check-last') : null;
-let checked = 0; let changed = 0; let missing = 0; let limit = false; const done = new Set();
+let checked = 0; let changed = 0; let missing = 0; let same = 0; let limit = false; const done = new Set();
 
 async function batchRun(batch) {
     const mcs = batch.filter((x) => x.id.docket).map((x) => x.id.docket);
@@ -45,7 +45,7 @@ async function batchRun(batch) {
     for (const { text, id } of batch) {
         const d = id.dot;
         if (!d || (!car.has(d) && !cen.has(d))) { missing++; await Actor.pushData({ input: text, found: false, error: 'No such number in the FMCSA files.' }); continue; }
-        if (done.has(d)) continue;
+        if (done.has(d)) { same++; log.info(`${text} is the same carrier as an earlier number (USDOT ${d}): reported once.`); continue; }
         done.add(d);
         const r = report(text, d, car.get(d) ?? [], cen.get(d)?.[0], ins.get(d) ?? [], today);
         const old = store ? await store.getValue(`DOT-${d}`) : null;
@@ -63,4 +63,4 @@ for (const x of inputs.filter((y) => !y.id)) { missing++; await Actor.pushData({
 try {
     for (const b of chunk(inputs.filter((x) => x.id), 150)) { await batchRun(b); if (limit) break; await Actor.setStatusMessage(`${checked} of ${inputs.length} carriers checked`); }
 } catch (e) { log.error(e.message); await Actor.fail(`${e.message}. ${checked} carriers were checked before this.`); }
-await Actor.exit(`${checked} carriers checked${store ? `, ${changed} new or changed` : ''}${missing ? `, ${missing} not found` : ''}${limit ? '. Stopped at your maximum cost per run' : ''}.`);
+await Actor.exit(`${checked} carriers checked${store ? `, ${changed} new or changed` : ''}${same ? `, ${same} numbers belong to a carrier already in the list` : ''}${missing ? `, ${missing} not found` : ''}${limit ? '. Stopped at your maximum cost per run' : ''}.`);

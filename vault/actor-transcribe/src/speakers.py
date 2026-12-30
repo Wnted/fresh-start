@@ -37,8 +37,9 @@ def tree(X, far):
 
 
 def group(E, far=FAR, least=3.0, most=2500):
-    """Fingerprints -> speaker number per window. Voices heard for under `least` seconds go to the nearest other voice."""
-    X = unit(np.asarray(E, dtype=np.float32)); step = -(-len(X) // most); Y = X[::step]
+    """Fingerprints -> speaker number per window. Voices heard for under `least` seconds go to the nearest other voice.
+    In long files more is needed (0.4% of the speech): an hour with two people otherwise gave 12 more voices of a few words each."""
+    X = unit(np.asarray(E, dtype=np.float32)); long = 0.004 * len(X) * 0.8 > least; least = max(least, 0.004 * len(X) * 0.8); step = -(-len(X) // most); Y = X[::step]
     lab = tree(Y, far); c = np.bincount(lab); keep = [k for k in range(len(c)) if c[k] * step * 0.8 >= least] or [int(c.argmax())]
     C = unit(np.array([Y[lab == k].mean(0) for k in keep]))
     for _ in range(2):
@@ -47,6 +48,10 @@ def group(E, far=FAR, least=3.0, most=2500):
         s = C @ C.T - 9 * np.eye(len(C)); i, j = np.unravel_index(s.argmax(), s.shape)
         if s[i, j] < 1 - 0.8 * far: break
         C[i] = unit(C[i] * (l == i).sum() + C[j] * (l == j).sum()); C = np.delete(C, j, 0); l = (X @ C.T).argmax(1)
+    while long and len(C) > 1:
+        n = np.bincount((X @ C.T).argmax(1), minlength=len(C)); k = int(n.argmin())
+        if n[k] * 0.8 >= least: break
+        C = np.delete(C, k, 0)
     return (X @ C.T).argmax(1)
 
 

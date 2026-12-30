@@ -54,5 +54,22 @@ You pay per lead delivered. Set **Maximum leads** or a maximum cost per run to s
 - Phone and email are what the carrier gave FMCSA.
 - These are public US government records. You are responsible for following the rules on calls, texts and email (TCPA, Do Not Call, CAN-SPAM). This Actor is not affiliated with FMCSA or US DOT.
 
+<!-- api -->
+## Use it from code or an AI agent
+```bash
+curl -X POST "https://api.apify.com/v2/actors/{{ACTOR~}}/run-sync-get-dataset-items" \
+  -H "Authorization: Bearer YOUR_APIFY_TOKEN" -H "Content-Type: application/json" \
+  -d '{"signals": ["insurance_renewal"], "states": ["TX"], "requireEmail": true, "maxResults": 100}'
+```
+This waits for the rows, up to 5 minutes. For longer runs start the Actor and read its dataset afterwards: the **API** tab has code for Python and JavaScript. AI agents can use it through Apify's MCP server: `https://mcp.apify.com/?tools={{ACTOR}}`.
+
+## Questions
+**Where do the leads come from?** From the public FMCSA Motus tables and the Company Census File, read during your run.
+
+**Can I get only new trucking companies in my state?** Yes. Choose **New authority granted** and set your states.
+
+**What do 1,000 leads cost?** $10. You pay only for leads that are delivered.
+<!-- /api -->
+
 ## Problems or wishes
 Open an issue on the **Issues** tab.

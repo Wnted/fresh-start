@@ -35,5 +35,22 @@ FMCSA stopped updating its old Licensing & Insurance tables on May 14, 2026. Thi
 - Numbers that do not exist are listed with `found: false`, free of charge.
 - Not affiliated with FMCSA or US DOT.
 
+<!-- api -->
+## Use it from code or an AI agent
+```bash
+curl -X POST "https://api.apify.com/v2/actors/{{ACTOR~}}/run-sync-get-dataset-items" \
+  -H "Authorization: Bearer YOUR_APIFY_TOKEN" -H "Content-Type: application/json" \
+  -d '{"carriers": ["MC571435", "80806"], "onlyChanges": false}'
+```
+This waits for the rows, up to 5 minutes. For longer runs start the Actor and read its dataset afterwards: the **API** tab has code for Python and JavaScript. AI agents can use it through Apify's MCP server: `https://mcp.apify.com/?tools={{ACTOR}}`.
+
+## Questions
+**Can I look up MC and DOT numbers together?** Yes. Write MC numbers with `MC` in front, and USDOT numbers as plain digits.
+
+**How do I hear when a carrier loses its insurance?** Turn on **Only report changes** and add a daily schedule with a webhook or an email integration.
+
+**What do 1,000 checks cost?** $5, and $1 for 1,000 carriers that did not change in monitoring mode.
+<!-- /api -->
+
 ## Problems or wishes
 Open an issue on the **Issues** tab.

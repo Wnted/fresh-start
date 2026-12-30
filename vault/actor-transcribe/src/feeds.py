@@ -1,6 +1,7 @@
 """Podcast feeds and Apple Podcasts links -> episodes. Only the standard library."""
-import json, re, urllib.request
+import json, os, re, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
+from email.message import Message
 from email.utils import parsedate_to_datetime
 
 UA = {'User-Agent': 'Mozilla/5.0 (compatible; PodcastTranscriber/1.0)'}
@@ -21,6 +22,29 @@ def web(url):
     if re.match(r'(?i)feed://', url): url = 'https://' + url[7:]
     if not re.match(r'(?i)[a-z][a-z0-9+.-]*:', url) and '.' in url.split('/')[0]: url = 'https://' + url
     return url if re.match(r'(?i)https?://[^/\s]+', url) else None
+
+
+def shared(url):
+    """Share links of Dropbox and Google Drive open a page; this gives the link of the file itself. Other links stay the same."""
+    p = urllib.parse.urlsplit(url); host = (p.hostname or '').lower(); q = dict(urllib.parse.parse_qsl(p.query))
+    if host in ('dropbox.com', 'www.dropbox.com') and re.match(r'/(s|scl/fi)/', p.path):
+        return urllib.parse.urlunsplit(p._replace(query=urllib.parse.urlencode({**q, 'dl': '1'})))
+    if host in ('drive.google.com', 'docs.google.com'):
+        m = re.match(r'/file/(?:u/\d+/)?d/([\w-]{10,})', p.path); i = m[1] if m else q.get('id') if p.path in ('/open', '/uc') else None
+        if i and re.fullmatch(r'[\w-]{10,}', i):
+            key = {'resourcekey': q['resourcekey']} if q.get('resourcekey') else {}
+            return 'https://drive.usercontent.google.com/download?' + urllib.parse.urlencode({'id': i, 'export': 'download', 'confirm': 't', **key})
+    return url
+
+
+def filename(header):
+    """The name in a Content-Disposition header, or None."""
+    header = header or ''
+    try: header = header.encode('latin-1').decode()  # many servers send plain UTF-8, which Python reads as Latin-1
+    except UnicodeError: pass
+    m = Message(); m['Content-Disposition'] = header
+    try: return os.path.basename(m.get_filename() or '') or None
+    except (ValueError, LookupError): return None
 
 
 def apple_id(url):

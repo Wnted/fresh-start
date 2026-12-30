@@ -1,4 +1,4 @@
-import asyncio, hashlib, math, os, sys, tempfile, urllib.error
+import asyncio, hashlib, math, os, sys, tempfile, urllib.error, urllib.parse
 from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from apify import Actor
@@ -36,7 +36,7 @@ async def main():
     async with Actor:
         inp = await Actor.get_input() or {}
         only_new = bool(inp.get('onlyNew')); tell = bool(inp.get('speakers')); max_min = int(inp.get('maxMinutesPerFile') or 0); formats = inp.get('formats', ['segments']) or []; lang = inp.get('language') if inp.get('language') not in (None, '', 'auto') else None
-        shows, files = lines(inp.get('podcasts')), lines(inp.get('files'))
+        shows, files = lines(inp.get('podcasts')), lines([*(inp.get('files') or []), *(inp.get('uploads') or [])])
         if not shows and not files: await Actor.fail(status_message='Add at least one podcast or file link.'); return
         memory = await Actor.open_key_value_store(name='transcripts-seen') if only_new else None
         # Finished work of this run, so a run that Apify moves to another server does not do or charge it twice.
@@ -61,7 +61,7 @@ async def main():
         for f in files:
             u = feeds.web(f)
             if not u: await error({'input': f}, 'This is not a link'); continue
-            if key(u) not in seen: jobs.append(dict(k='files', id=key(u), row=dict(input=f, title=os.path.basename(u.split('?')[0]) or None, audioUrl=u)))
+            if key(u) not in seen: jobs.append(dict(k='files', id=key(u), row=dict(input=f, title=urllib.parse.unquote(os.path.basename(u.split('?')[0])) or None, audioUrl=feeds.shared(u))))
 
         engine = None; n = minutes = 0; limit = False
         for i, j in enumerate(jobs):
@@ -73,7 +73,8 @@ async def main():
             await Actor.set_status_message(f'{at}: loading {name}')
             with tempfile.TemporaryDirectory() as d:
                 try:
-                    await retry(download, j['row']['audioUrl'], f'{d}/in')
+                    real = await retry(download, j['row']['audioUrl'], f'{d}/in')
+                    if j['k'] == 'files' and real: j['row']['title'] = real
                     cap = min([x for x in (max_min, can) if x] or [0]) * 60 or None
                     pcm, full = await asyncio.to_thread(decode, f'{d}/in', f'{d}/raw', cap); os.remove(f'{d}/in')
                     if engine is None: engine = await asyncio.to_thread(Engine, max(1, int(os.environ.get('ACTOR_MEMORY_MBYTES') or 4096) // 4096))

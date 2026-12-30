@@ -28,6 +28,25 @@ class T(unittest.TestCase):
         c = audio.shorten(x, [(0, 60 * R), (61 * R, 70 * R)])
         self.assertTrue(all(b - a <= 24 * R for a, b in c)); self.assertEqual((c[0][0], c[-1]), (0, (61 * R, 70 * R)))
         self.assertTrue(all(p[1] == q[0] for p, q in zip(c[:-2], c[1:-1]))); self.assertTrue(any(30 * R <= b <= 30 * R + R // 2 for _, b in c))
+    def test_quiet_speaker(self):
+        try: import numpy as np, audio
+        except ImportError: self.skipTest('needs the packages')
+        R = audio.RATE; t = np.arange(20 * R); x = (np.sin(t / 9) * 4000).astype(np.int16); x[10 * R:] //= 100; y = audio.louder(x); loud = lambda z: np.abs(z.astype(int)).max()
+        self.assertTrue((y[:7 * R] == x[:7 * R]).all()); self.assertGreater(loud(y[13 * R:]), 1500); self.assertEqual(len(audio.louder(x[:R + 7])), R + 7)
+        # A detector that hears only what is loud enough: the second half must be found in the second round, the silence never.
+        real = audio.detect; audio.detect = lambda z: [(0, len(z))] if len(z) and loud(z) > 1000 and len(z) < 15 * R else [(0, 10 * R)] if len(z) else []
+        try: self.assertEqual(audio.speech(x), [(0, 10 * R), (10 * R, 20 * R)]); x[10 * R:] = 0; self.assertEqual(audio.speech(x), [(0, 10 * R)])
+        finally: audio.detect = real
+    def test_long_file_speakers(self):
+        try: import numpy as np, speakers
+        except ImportError: self.skipTest('needs the packages')
+        r = np.random.default_rng(1); V = speakers.unit(r.normal(size=(12, 64))); who = ([0] * 10 + [1] * 10) * 230 + [k for k in range(2, 12) for _ in range(8)] + [2] * 60
+        g = speakers.group(V[who] + r.normal(size=(len(who), 64)) * 0.03); self.assertEqual(len(set(g)), 3); self.assertEqual(len({(a, b) for a, b in zip(who[:4600], g)}), 2)
+        self.assertEqual(len(set(speakers.group(V[[0] * 100 + [1] * 5]))), 2)
+    def test_greek(self):
+        try: import audio
+        except ImportError: self.skipTest('needs the packages')
+        with self.assertRaises(audio.Bad): audio.decide(['el'] * 5)
     def test_more_languages(self):
         for l, t in dict(da='Jeg synes, det her er en af de mest interessante emner, og så også fordi det er fyldt med drama, som blev til', sv='Det här är berättelsen om Stockholm och det som hände när jag inte var med',
             cs='Po celých zemích se den po dni přesouvala a výročí se stalo, že který byl předán, když už to bylo', sk='Povedal, že sa to stalo, keď bol doma, a čo ktorý z nich už vie, ako sú na tom', ro='O să facem un episod care o să fie publicat, dar nu este ceva din ce am mai discutat și pe Facebook',
@@ -70,8 +89,27 @@ class T(unittest.TestCase):
         except ImportError: self.skipTest('needs the packages')
         from concurrent.futures import ThreadPoolExecutor
         def run(langs, hint=None, guess=None):
-            e = Engine.__new__(Engine); e.pool = ThreadPoolExecutor(1); e.hear = lambda pcm, c: langs[c[0] // (10 * RATE)]; return e.listen(None, [(i * 10 * RATE, (i + 1) * 10 * RATE) for i in range(len(langs))], hint, guess)
+            e = Engine.__new__(Engine); e.pool = ThreadPoolExecutor(1); e.hear = lambda pcm, c: langs[c[0] // (10 * RATE)]; cs = [(i * 10 * RATE, (i + 1) * 10 * RATE) for i in range(len(langs))]; return e.listen(None, cs, e.votes(None, cs), hint, guess)
         self.assertEqual(run(['en'] * 9), ('en', ['en'] * 9)); self.assertEqual(run(['en'] * 9, 'es'), ('en', ['en'] * 9))
         x = ['en'] * 8 + ['es'] * 4; self.assertEqual(run(x, 'es'), ('es', x)); self.assertEqual(run(x), ('en', x))
         self.assertEqual(run(['es', 'gl', 'es', 'cy', 'es', 'es']), ('es', ['es'] * 6)); self.assertEqual(run([]), (None, [])); self.assertEqual(run(['es', 'en', 'cy', 'es', 'en', 'es'], None, [None, 'en', 'es', 'es', 'en', 'en'])[1], ['es', 'en', 'es', 'es', 'en', 'es'])
+    def test_piece_length(self):
+        try: import audio
+        except ImportError: self.skipTest('needs the packages')
+        from concurrent.futures import ThreadPoolExecutor
+        import numpy as np
+        def longest(heard, lang=None, hint=None):
+            e = audio.Engine.__new__(audio.Engine); e.pool = ThreadPoolExecutor(1); e.hear = lambda pcm, c: heard; got = []
+            e.read = lambda pcm, a, b: got.append(b - a) or []
+            real = audio.speech; audio.speech = lambda pcm: [(i * 5 * audio.RATE, (i * 5 + 4) * audio.RATE) for i in range(24)]
+            try: e.words(np.zeros(120 * audio.RATE, np.int16), lang, hint)
+            finally: audio.speech = real
+            return max(got) / audio.RATE
+        self.assertGreater(longest('en'), 20); self.assertGreater(longest('es', 'en'), 20)
+        for x in (('es',), ('gl',), ('en', 'es'), ('en', None, 'fr')): self.assertLess(longest(*x), 13)
+    def test_shared(self):
+        D = 'https://drive.usercontent.google.com/download?id=1AbCdEfGhIjKlMn&export=download&confirm=t'
+        for a, b in {'https://www.dropbox.com/scl/fi/abc/a.mp3?rlkey=k&dl=0': 'https://www.dropbox.com/scl/fi/abc/a.mp3?rlkey=k&dl=1', 'https://drive.google.com/file/d/1AbCdEfGhIjKlMn/view?usp=sharing': D, 'https://drive.google.com/open?id=1AbCdEfGhIjKlMn': D,
+                     'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMn': None, 'https://x.org/a.mp3?dl=0': None, 'https://notdropbox.com/s/a.mp3?dl=0': None}.items(): self.assertEqual(feeds.shared(a), b or a)
+        self.assertEqual([feeds.filename(x) for x in ('attachment; filename="a b.mp3"', "attachment; filename*=UTF-8''%C3%A9.mp3", 'attachment; filename="../../x.mp3"', 'inline', None, 'attachment; filename="été.mp3"'.encode().decode('latin-1'))], ['a b.mp3', 'é.mp3', 'x.mp3', None, None, 'été.mp3'])
 unittest.main()

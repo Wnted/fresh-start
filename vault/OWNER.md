@@ -1,5 +1,5 @@
 # What only the owner can do
-Five products are built and tested. Selling needs an account in your name. Cost: 0.
+Five products are built and tested. Selling needs an account in your name. Cost: 0. **Earned so far: 0, and it stays 0 until steps 1 to 3 are done.**
 
 1. **Create an account**: https://console.apify.com/sign-up (the free plan is enough to start). The username is shown in the store.
 2. **Accept the store terms**: read https://docs.apify.com/legal/store-publishing-terms-and-conditions and accept them in the Console when it asks (the *Publishing* tab of an Actor).
@@ -19,4 +19,4 @@ Actor → *Publishing* → *Monetization* → *Pay per event*. Add these events,
 | `actor-hiring-signals` | `company-report` **$0.01**; `company-unchanged` **$0.002** (also set memory to 1024 MB) |
 | `actor-carrier-signals` | `lead` **$0.01** |
 | `actor-carrier-check` | `carrier-check` **$0.005**; `carrier-unchanged` **$0.001** |
-| `actor-transcribe` | `audio-minute` **$0.005**; `speaker-minute` **$0.002** (also set memory to 4096 MB) |
+| `actor-transcribe` | `audio-minute` **$0.006**; `speaker-minute` **$0.002** (also set memory to 4096 MB) |

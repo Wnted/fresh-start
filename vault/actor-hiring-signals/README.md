@@ -45,5 +45,22 @@ Companies that use **Greenhouse, Lever, Ashby, Workable, Recruitee, Personio, Te
 - An open role shows that a company is hiring, not that it wants to buy.
 - Not affiliated with the job board providers.
 
+<!-- api -->
+## Use it from code or an AI agent
+```bash
+curl -X POST "https://api.apify.com/v2/actors/{{ACTOR~}}/run-sync-get-dataset-items" \
+  -H "Authorization: Bearer YOUR_APIFY_TOKEN" -H "Content-Type: application/json" \
+  -d '{"companies": ["ramp.com", "linear.app"], "keywords": ["salesforce"]}'
+```
+This waits for the rows, up to 5 minutes. For longer runs start the Actor and read its dataset afterwards: the **API** tab has code for Python and JavaScript. AI agents can use it through Apify's MCP server: `https://mcp.apify.com/?tools={{ACTOR}}`.
+
+## Questions
+**Do I need to know which job board a company uses?** No. Paste the website and the Actor looks for the board.
+
+**Can I get every open role, not only the new ones?** Yes. Turn on **Include every open role**.
+
+**What does it cost to watch 500 companies every week?** At most $5 for the first run. Later, $0.01 for each company that changed and $0.002 for each that did not. Companies without a result are free.
+<!-- /api -->
+
 ## Problems or wishes
 Open an issue on the **Issues** tab.

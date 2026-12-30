@@ -42,7 +42,7 @@
        "string",
        "null"
       ],
-      "description": "The website, name or link you entered."
+      "description": "The website or link you entered."
      },
      "found": {
       "type": [
@@ -131,28 +131,14 @@
        "string",
        "null"
       ],
-      "description": "Job board system, for example greenhouse."
+      "description": "Job board system, for example greenhouse, or careersite for the company's own career site."
      },
      "jobBoardId": {
       "type": [
        "string",
        "null"
       ],
-      "description": "Name of the company on that job board."
-     },
-     "jobBoardUrl": {
-      "type": [
-       "string",
-       "null"
-      ],
-      "description": "Public address of the job board."
-     },
-     "matchedName": {
-      "type": [
-       "string",
-       "null"
-      ],
-      "description": "Only when you entered a company name: the company whose job board was used."
+      "description": "Name of the company on that job board, or the address of its career site."
      },
      "checkedAt": {
       "type": [

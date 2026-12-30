@@ -23,7 +23,7 @@ Made for sales teams, recruiters, agencies and investors who follow a list of ac
 Choose its results under **Dataset with companies**. Fields such as `website`, `domain` or `companyWebsite` are read, each company once. Rows with only a LinkedIn or Google Maps link are skipped.
 
 ## Only have company names?
-Enter the name as it is. It is looked up in a list of about 24,500 companies with a job board. Only exactly the same name counts (capitals and endings such as Inc. or GmbH do not matter), and `matchedName` and `jobBoardUrl` show which company was read. Two companies can share a name, so check these once.
+Enter the name as it is. It is looked up in a list of about 32,500 companies with a job board. Only exactly the same name counts (capitals and endings such as Inc. or GmbH do not matter), and `matchedName` and `jobBoardUrl` show which company was read. Two companies can share a name, so check these once.
 
 If several job boards have the name, you get their links to choose from. If none has it, enter the website. Both are free of charge.
 
@@ -35,12 +35,19 @@ If several job boards have the name, you get their links to choose from. If none
 The first run reports every company. After that you get only those with new or closed roles. Unchanged companies cost much less.
 
 ## Which companies work
-Companies that use **Greenhouse, Lever, Ashby, Workable, Recruitee, Personio, Teamtailor, BambooHR, Pinpoint, JazzHR, Gem or Workday**. The Actor finds the company's job board from its website and reads it through the public job board API.
+Companies that use **Greenhouse, Lever, Ashby, Workable, Recruitee, Personio, Teamtailor, BambooHR, Pinpoint, JazzHR, Gem or Workday**, and many with a career site of their own (see below). The Actor finds the job board from the website and reads it through the public job board API.
 
 - Workday: sites with 2,000 or more open roles are not supported, and many Workday sites refuse automated readers (in our tests most of them). You then get an error for that company, free of charge. If the company's own site hides the link, paste it, for example `https://salesforce.wd12.myworkdayjobs.com/Slack`.
 - BambooHR, Pinpoint and JazzHR give no posting dates: `postedLast30Days` is empty, and leadership hires are only signalled from the second run on.
 - Teamtailor and Recruitee career sites on the company's own address work too. Sites that ask automated readers to stay away in their robots.txt are skipped, free of charge.
-- Home-made career pages are not supported.
+- **Career sites on the company's own address**, such as `careers.crowe.com` or `jobs.festo.com`, work without one of these systems if they publish their jobs for search engines (a sitemap, and job pages with schema.org job data). In our test this worked for about 1 in 6 companies without a supported job board; more had such data but over 400 roles. `jobBoard` is then `careersite`.
+  - Sites that list jobs of several other employers, such as those of investors, are left out.
+  - Up to 400 roles. Larger sites give a free error.
+  - Their data is as good as the company makes it: location or date can be missing, and some sites renew the posting date of old roles, so `postedLast30Days` can be too high there.
+  - If the list is empty or cannot be read, you get a free error and never `HIRING_STOPPED`.
+  - The first check of such a site reads every job page and can take a minute or two. Later checks read only the new ones. If a site is too slow, you get a free error and the next run goes on where this one stopped.
+  - Rules in the site's robots.txt are followed.
+- Other home-made career pages are not supported.
 - Some sites hide or block their job links. Then a Greenhouse, Ashby, Lever, Personio, Recruitee or Teamtailor board with the company's name is used, but only if the board's own text links to the website or the website mentions that job system and links no other company's board. A board with the right name but without such proof is only shown in `error`, free of charge. If nothing is found, paste the job board link itself, for example `https://jobs.lever.co/palantir`.
 - If a website only links a job board with a different name (a subsidiary, or a company that was renamed), you get its link in `error` instead of possibly wrong data. Paste that link if it is the right one.
 - Companies without a result are listed with `found: false` and the reason, **free of charge**.

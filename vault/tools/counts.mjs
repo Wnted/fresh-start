@@ -1,9 +1,9 @@
 // Company and job counts from the indexes -> written into both READMEs and seo.json (rounded down). Also shows the biggest boards per system (spam check) and the packed size (Apify: 3 MB of source files as base64). Run after every index refresh, before build_names.mjs. "show" = only print.
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
-import { brotliDecompressSync } from 'node:zlib';
+import { unpack } from '../actor-ats-jobs/src/index-file.js';
 const R = new URL('../', import.meta.url); const D = new URL('actor-ats-jobs/src/', R); let c = 0, j = 0, size = 0;
-for (const f of readdirSync(D)) { const raw = readFileSync(new URL(f, D)); size += raw.length * 4 / 3; if (!/^index-/.test(f)) continue;
-    const b = JSON.parse(brotliDecompressSync(raw)).boards; const n = b.reduce((a, x) => a + x[2], 0); c += b.length; j += n;
+for (const f of readdirSync(D)) { const raw = readFileSync(new URL(f, D)); size += raw.length * 4 / 3; if (!/^index-.*\.br$/.test(f)) continue;
+    const b = unpack(raw).boards; const n = b.reduce((a, x) => a + x[2], 0); c += b.length; j += n;
     console.log(f.slice(6, -8), b.length, n, '|', [...b].sort((x, y) => y[2] - x[2]).slice(0, 6).map((x) => `${x[1] ?? x[0]} ${x[2]}`).join(', ')); }
 const co = (Math.floor(c / 500) * 500).toLocaleString('en-US'); const jo = (Math.floor(j / 1000) * 1000).toLocaleString('en-US');
 console.log('companies', c, '->', co, 'jobs', j, '->', jo, 'base64 MB', (size / 1e6).toFixed(2));

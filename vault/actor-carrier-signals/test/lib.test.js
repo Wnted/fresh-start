@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CARGO_TYPES, chunk, coverage, currentPolicy, docket, dot, iso, isCovered, num, passes, renewalDays, states, stillTrue, toLead, places, narrow, mayPass } from '../src/lib.js';
+import { CARGO_TYPES, chunk, coverage, currentPolicy, docket, dot, iso, isCovered, num, passes, renewalDays, states, stillTrue, toLead, places, narrow, mayPass, changed, names, period } from '../src/lib.js';
 const pol = (policy_no, effective_date, max_cov_amount = '750', x = {}) => ({ ins_form_code: 'BMC-91X', policy_no, effective_date, max_cov_amount, ...x }); const T = '20261230';
 test('small helpers', () => {
     assert.equal(iso('20260102'), '2026-01-02'); assert.equal(iso(undefined), null); assert.equal(dot('00123'), '123'); assert.equal(docket('mc-12'), 'MC12'); assert.deepEqual(chunk([1, 2, 3], 2), [[1, 2], [3]]); assert.equal(num(''), null); assert.equal(num('0'), 0); assert.equal(num('x'), null);
@@ -54,4 +54,22 @@ test('census first: only sure misses are dropped', () => {
     assert.ok(!mayPass(e, c, { states: ['CA'] })); assert.ok(!mayPass(e, c, { places: places(['Houston']) })); assert.ok(!mayPass(e, c, { minPowerUnits: 4 })); assert.ok(!mayPass(e, c, { requireEmail: true }));
     // The address can still come from the carrier table; the fleet cannot.
     assert.ok(mayPass(e, undefined, { states: ['CA'], places: places(['606']) })); assert.ok(!mayPass(e, undefined, { minPowerUnits: 1 }));
+});
+test('signal window', () => {
+    const n = new Date('2026-12-30T07:00:00Z');
+    assert.equal(changed(n, 7, 0), "status_change_date>='20261223'");
+    assert.equal(changed(n, 60, 30), "status_change_date>='20261031' AND status_change_date<'20261201'");
+});
+test('fixed dates', () => {
+    const n = new Date('2026-12-30T07:00:00Z');
+    assert.deepEqual(period(n, {}), { back: 7, min: 0 }); assert.deepEqual(period(n, { daysBack: 60, minDaysAgo: 30 }), { back: 60, min: 30 });
+    const p = period(n, { fromDate: '2026-12-01', toDate: '2026-12-15', daysBack: 3 }); assert.deepEqual(p, { back: 29, min: 15 });
+    assert.equal(changed(n, p.back, p.min), "status_change_date>='20261201' AND status_change_date<'20261216'");
+    assert.deepEqual(period(n, { fromDate: '2026-12-30' }), { back: 0, min: 0 }); assert.deepEqual(period(n, { fromDate: '2026-12-01', toDate: '2027-01-09' }), { back: 29, min: 0 });
+    for (const x of [{ fromDate: '12/01/2026' }, { fromDate: '2026-02-30' }, { toDate: '2026-12-01' }, { fromDate: '2027-01-02' }, { fromDate: '2026-12-10', toDate: '2026-12-01' }, { daysBack: 3, minDaysAgo: 5 }]) assert.ok(period(n, x).error, JSON.stringify(x));
+});
+test('company name words', () => {
+    const ok = (legalName, dbaName, ...w) => passes({ legalName, dbaName }, { names: names(w) });
+    assert.ok(ok('ABC TRUCKING LLC', null, 'truck')); assert.ok(ok('X LLC', "JOE'S HOT-SHOT", 'joes hot shot')); assert.ok(ok('A', null)); assert.ok(ok('BIG ST LOUIS CO', null, 'st louis')); assert.ok(ok('B', 'MOVERS', 'x', 'mover'));
+    assert.ok(!ok('REMOVALS INC', null, 'mov')); assert.ok(!ok(null, null, 'a')); assert.ok(!ok('RED', 'CAR', 'red car'));
 });

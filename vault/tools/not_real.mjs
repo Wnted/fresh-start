@@ -1,0 +1,2 @@
+// Test, demo and sandbox boards: their jobs are not real and must not be sold. Checked by hand 2026-12-30 (real: sandboxaq, sandboxx, sandboxvr, testgorilla, testpros, test1234 on Recruitee).
+export const notReal = (slug) => /[-_.](sandbox|demo|test)$|(workday|mre|acquisition)sandbox$|^(demo|example|inbound|oats-testing|testedojo-com)$|^demo\.|^sandbox(-|saurtest|schonfeld-|vectorsolutions-)|^testbox-buffer|-demo-gem-com$|---test-|^lever-?demo|surveyjob/i.test(slug);

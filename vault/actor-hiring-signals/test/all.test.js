@@ -134,3 +134,53 @@ test('JazzHR and Gem boards', async () => {
     const [g] = await B.gem('x', async () => [{ id: 1, title: 'T', departments: [{ name: 'D' }], first_published_at: '2026-06-04T02:17:41Z' }]); assert.deepEqual([g.department, g.postedAt], ['D', '2026-06-04']);
     assert.equal(url(find('see https://x.applytojob.com/apply/Ab1')), 'https://x.applytojob.com/apply'); assert.equal(url(find('https://jobs.gem.com/felix/q')), 'https://jobs.gem.com/felix');
 });
+const { robots, jobLike, jobId, oneLanguage, posting, readCareerSite } = await import('../src/careersite.js');
+const LD = (o) => `<script type="application/ld+json">${JSON.stringify({ '@type': 'JobPosting', ...o })}</script>`;
+test('career site: robots.txt', () => {
+    const r = robots('User-agent: a\nUser-agent: *\nDisallow: /x/\nAllow: /x/ok\nDisallow: */apply$\nDisallow:\nCrawl-delay: 2\nSitemap: https://a.com/s.xml\nUser-agent: other\nDisallow: /');
+    assert.deepEqual([r.maps, r.delay], [['https://a.com/s.xml'], 2]);
+    for (const [u, o] of [['/x/1', false], ['/x/ok1', true], ['/job/1/apply', false], ['/job/1/apply/2', true], ['/', true]]) assert.equal(r.ok(`https://a.com${u}`), o, u);
+    assert.equal(robots('User-agent: *\nDisallow: /').ok('https://a.com/jobs/1'), false); assert.equal(robots('User-agent: *\nDisallow: /\nUser-agent: HiringSignals\nAllow: /').ok('https://a.com/j'), true); assert.equal(robots('').ok('https://a.com/j'), true);
+});
+test('career site: job addresses and languages', () => {
+    for (const u of ['/job/Mason-Technical-Instructor-IL-45039/1434996033/', '/vacatures/accounts-payable-specialist', '/us/en/job/R29035/Telemedicine', '/careers/engineer_cc0aa9e6-5559-4071-8043-1df701aba595']) assert.ok(jobLike(`https://a.com${u}`), u);
+    for (const u of ['/jobs', '/careers/', '/careers/stories/meet-ann', '/about/team', '/jobs/logo-large.png', '/careers/locations/berlin-office']) assert.ok(!jobLike(`https://a.com${u}`), u);
+    assert.equal(jobId('https://a.com/job/Cook-IL-45039/1434996033/'), '1434996033'); assert.equal(jobId('https://a.com/jobs/cook-45039/'), '/jobs/cook-45039');
+    const a = 'https://a.com';
+    assert.deepEqual(oneLanguage([`${a}/jobs/cook-one`, `${a}/jobs/cook-two`, `${a}/en/jobs/cook-one`]), [`${a}/jobs/cook-one`, `${a}/jobs/cook-two`]);
+    assert.deepEqual(oneLanguage([`${a}/en/jobs/1000001`, `${a}/en/jobs/1000002`, `${a}/de/jobs/1000001`, `${a}/de/jobs/1000003`]), [`${a}/en/jobs/1000001`, `${a}/en/jobs/1000002`, `${a}/de/jobs/1000003`]);
+});
+test('career site: job data of a page', () => {
+    const j = posting(LD({ title: 'R&amp;D Cook', datePosted: '2026-12-01T10:00:00+01:00', hiringOrganization: { name: 'Acme' }, jobLocation: [{ address: { addressLocality: 'Ulm', addressCountry: { name: 'DE' } } }] }));
+    assert.deepEqual(j, { title: 'R&D Cook', department: null, location: 'Ulm, DE', posted: '2026-12-01', until: null, org: 'Acme' });
+    assert.equal(posting(LD({ title: 'A' }) + LD({ title: 'B' })), null); assert.equal(posting('<h1>Cook</h1>'), null); assert.equal(posting('<script type="application/ld+json">{"@type":"JobPosting",</script>'), null);
+    const m = posting('<div itemscope itemtype="http://schema.org/JobPosting"><meta itemprop="addressLocality" content="Mason"><meta itemprop="datePosted" content="Fri Dec 04 02:01:00 UTC 2026"><meta itemprop="hiringOrganization" content="Festo"><span lang="en" itemprop="title" class="x">Technical Instructor\n</span></div>');
+    assert.deepEqual([m.title, m.location, m.posted, m.org], ['Technical Instructor', 'Mason', '2026-12-04', 'Festo']);
+});
+test('career site: new and closed jobs, only new pages are read, a failure is never "closed"', async () => {
+    let ids = [1000001, 1000002]; let asked = []; let broken = false; const page = {};
+    const raw = async (u) => { asked.push(u); if (broken && /job\//.test(u)) throw new Error('down'); if (u.endsWith('robots.txt')) return { url: u, body: 'Sitemap: https://jobs.a.com/s.xml' }; if (u.endsWith('s.xml')) return { url: u, body: ids.map((i) => `<url><loc>https://jobs.a.com/job/cook/${i}</loc></url>`).join('') }; return { url: u, body: LD({ title: `Cook ${u.slice(-1)}` }) }; };
+    assert.deepEqual((await readCareerSite('jobs.a.com', raw, page)).map((j) => j.title), ['Cook 1', 'Cook 2']);
+    ids = [1000002, 1000003]; asked = []; const l = await readCareerSite('jobs.a.com', raw, page);
+    assert.deepEqual(l.map((j) => j.id), ['1000002', '1000003']); assert.deepEqual(asked.filter((u) => /job\//.test(u)), ['https://jobs.a.com/job/cook/1000003']);
+    ids = [1000004]; broken = true; await assert.rejects(readCareerSite('jobs.a.com', raw, page), /down/); broken = false;
+    ids = []; await assert.rejects(readCareerSite('jobs.a.com', raw, page), /lists no jobs/); ids = Array.from({ length: 401 }, (_, i) => 1000000 + i); await assert.rejects(readCareerSite('jobs.a.com', raw, page), /up to 400/);
+});
+test('career site: only under the company\'s own name', async () => {
+    const { careerSite } = await import('../src/resolve.js'); const raw = (org) => async (u) => (/robots/.test(u) ? null : /sitemap/.test(u) ? { url: u, body: `<loc>https://${new URL(u).hostname}/job/cook/1000001</loc>` } : { url: u, body: LD({ title: 'Cook', hiringOrganization: org }) });
+    assert.equal((await careerSite({ hosts: ['acme.com'], visited: ['www.acme.com', 'jobs.acme.com'] }, raw('X'))).board.slug, 'jobs.acme.com');
+    assert.equal((await careerSite({ hosts: ['acme.com'], visited: ['jobs.big.com'] }, raw('Acme Inc'))).board.slug, 'jobs.big.com');
+    assert.deepEqual(await careerSite({ hosts: ['acme.com'], visited: ['jobs.big.com'] }, raw('Big')), { elsewhere: 'jobs.big.com' });
+});
+test('career site: microdata with only a street address, title from the page', () => {
+    const m = posting('<meta property="og:title" content="Cook"><div itemtype="http://schema.org/JobPosting"><meta itemprop="streetAddress" content="VN, 700000"></div>'); assert.deepEqual([m.title, m.location], ['Cook', 'VN, 700000']);
+});
+test('career site: an investor\'s list of other employers is left out; a slow site goes on next time', async () => {
+    const { careerSite } = await import('../src/resolve.js'); const map = (n) => Array.from({ length: n }, (_, i) => `<loc>https://jobs.acme.com/job/cook/${1000001 + i}</loc>`).join('');
+    const raw = (org) => async (u) => (/robots/.test(u) ? null : /sitemap/.test(u) ? { url: u, body: map(6) } : { url: u, body: LD({ title: 'Cook', hiringOrganization: org(u.slice(-1)) }) });
+    const c = { hosts: ['acme.com'], visited: ['jobs.acme.com'] };
+    assert.deepEqual(await careerSite(c, raw((n) => `Startup ${n}`)), {}); assert.ok((await careerSite(c, raw((n) => (n === '1' ? 'Acme GmbH' : `Unit ${n}`)))).board);
+    const pages = {}; const slow = async (u) => { if (/job\/cook/.test(u)) await new Promise((r) => setTimeout(r, 30)); return raw(() => 'Acme')(u); };
+    await assert.rejects(readCareerSite('jobs.acme.com', slow, pages, '2026-12-30', 10), /2 of its 6 job pages are left/); assert.equal(Object.keys(pages).length, 4);
+    assert.equal((await readCareerSite('jobs.acme.com', slow, pages, '2026-12-30', 10)).length, 6);
+});

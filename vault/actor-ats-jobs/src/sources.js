@@ -216,6 +216,8 @@ export const READ = {
 const hostOf = (s) => /^(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[:/?#]\S*)?$/i.exec(String(s).trim())?.[1].toLowerCase() ?? null;
 /** jobs.acme.co.uk -> acme */
 export function siteName(host) { const p = host.split('.'); return (p.length > 2 && /^(co|com|org|net|ac)$/.test(p.at(-2)) ? p.at(-3) : p.at(-2)) ?? host; }
+/** Systems whose job boards show no posting dates at all. */
+export const UNDATED = ['pinpoint', 'jazzhr'];
 const SYSTEM = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|recruitee\.com|bamboohr\.com|teamtailor\.com|personio\.(de|com)|pinpointhq\.com|applytojob\.com|gem\.com)$/;
 /** Career site on the company's own address (jobs.acme.com) that runs on Recruitee or Teamtailor: the address itself is the board.
  *  ask(url) returns the text or null. Teamtailor sites can ask automated readers to stay away in robots.txt: { optedOut: true }. */

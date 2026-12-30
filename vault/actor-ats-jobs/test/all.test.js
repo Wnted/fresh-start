@@ -1,7 +1,8 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { inPlace, matches, matchesText, rank, titleHas, words } from '../src/match.js';
 import { arrangementOf, enrich, kindOf, kindsIn, levelOf, yearsIn } from '../src/facts.js';
-import { READ, ownSite, parseCompany, siteName, salaryIn, text } from '../src/sources.js';
+import { READ, UNDATED, ownSite, parseCompany, siteName, salaryIn, text } from '../src/sources.js';
+import { pack, unpack } from '../src/index-file.js';
 const F = { titles: [], exclude: [], locations: [], since: null };
 test('titles', () => {
     assert.ok(titleHas('Senior Account Executive, Mid-Market', 'account executive')); assert.ok(titleHas('Software Engineers', 'engineer'));
@@ -129,4 +130,14 @@ test('JazzHR pages and Gem', async () => {
     const [g] = await READ.gem('x-y', async () => [{ id: 'q', title: 'T ', location: { name: 'Paris' }, offices: [{ location: { name: 'Paris' } }], location_type: 'hybrid', employment_type: 'full_time', first_published_at: '2026-06-04T02:17:41Z', content: '<p>a</p>', absolute_url: 'u' }]);
     assert.deepEqual([g.title, g.location, g.workplaceType, g.employmentType, g.postedAt, g.more().description], ['T', 'Paris', 'Hybrid', 'Full-time', '2026-06-04', 'a']);
     assert.deepEqual(parseCompany('https://jobs.gem.com/felix/am9', []), [{ ats: 'gem', slug: 'felix' }]); assert.deepEqual(parseCompany('https://x.applytojob.com/apply/Ab1', []), [{ ats: 'jazzhr', slug: 'x' }]);
+});
+test('systems without dates are named', async () => {
+    assert.ok(UNDATED.every((a) => READ[a]));
+    const l = await READ.pinpoint('x', async () => ({ data: [{ id: 1, title: 'Nurse', url: 'u' }] })); assert.equal(l[0].postedAt, null); assert.ok(!matches(l[0], { titles: [], exclude: [], locations: [], since: '2026-01-01' }));
+});
+
+test('company list file: what is packed comes back, the order of words aside', () => {
+    const o = { words: ['berlin', 'unused', 'engineer', 'data'], boards: [['a', 'A', 3, 20000, [3, 2], [0], 1], ['eu:b', null, 1, 20001, [2], []]] };
+    const r = unpack(pack(o)); const say = (x) => x.boards.map((b) => [...b.slice(0, 4), b[4].map((i) => x.words[i]).sort(), b[5].map((i) => x.words[i]).sort(), ...b.slice(6)]);
+    assert.deepEqual(say(r), say(o)); assert.equal(r.words.length, 3);
 });

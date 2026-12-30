@@ -1,5 +1,6 @@
 import { BOARDS, boardUrl, findBoard, careerLinks, ownSite } from './boards.js';
 import { byName } from './names.js';
+import { probe, readCareerSite } from './careersite.js';
 
 /** Pasted lists: "a.com, b.com" -> two companies, only when every part looks like an address. */
 export function split(text) {
@@ -98,17 +99,34 @@ export async function namedBoard(host, get, { hosts = [host], named = new Set(),
 }
 
 /** Finds the job board of a company. get(url) returns JSON, page(url) returns {url,html}; both null when missing. */
-export async function resolve(x, page, get) {
+export async function resolve(x, page, get, raw = null) {
     if (x.board) return { board: x.board };
     const r = await linked(x, page);
     const b = r.board; const sister = b?.ats === 'greenhouse' && b.slug.toLowerCase() !== label(x.host) && b.slug.toLowerCase().startsWith(label(x.host));
     if (b && !sister) return r;
     let same = null;
     const own = await ownBoard(x.host, get, sister) ?? (b ? null : await namedBoard(x.host, get, { ...r, maybe: (m) => { same = m; } }));
-    return own ? { board: own } : { ...r, same };
+    if (own) return { board: own };
+    return { ...r, same, ...(raw && !b ? await careerSite(r, raw) : {}) };
+}
+/** Last try: a career site of its own with job data on its pages. A site under another name (the parent company's) is only shown, not charged. */
+export async function careerSite({ hosts = [], visited = [] }, raw) {
+    const words = [...new Set(hosts.map((h) => plain(label(h))))]; let elsewhere = null;
+    const near = (h) => words.some((w) => plain(label(h)) === w) ; const jobs = (h) => /job|career|karriere|werken/i.test(h);
+    for (const h of [...new Set(visited)].sort((a, b) => jobs(b) - jobs(a) || near(b) - near(a)).slice(0, 5)) {
+        let p; try { p = await probe(h, raw); } catch { continue; }
+        if (!p) continue;
+        const orgs = p.orgs.map(plain);
+        // Jobs of several employers, none of them this company: an investor's, recruiter's or job portal's list.
+        if (orgs.length >= 3 && !orgs.some((n) => words.some((w) => n === w || within(n, w)))) continue;
+        const names = [plain(label(h)), ...orgs];
+        if (words.some((w) => names.some((n) => n === w || within(n, w)))) return { board: { ats: 'careersite', slug: h, eu: false } };
+        elsewhere ??= h;
+    }
+    return elsewhere ? { elsewhere } : {};
 }
 async function linked(x, page) {
-    const tried = new Set(); let reached = false; let other = null; const hosts = [x.host]; const named = new Set();
+    const tried = new Set(); const visited = new Set(); let reached = false; let other = null; const hosts = [x.host]; const named = new Set();
     const ok = (b) => fits(b, hosts);
     const check = (b) => { if (b && !ok(b)) { other ??= b; return null; } return b; };
     // Only on the company's own domain (or the same name with another ending: jobs.acme.com for acme.de), not on a site it links to.
@@ -118,7 +136,7 @@ async function linked(x, page) {
         tried.add(u);
         const direct = check(findBoard(u)); if (direct) return { board: direct };
         const p = await page(u); if (!p) return null;
-        reached = true;
+        reached = true; visited.add(new URL(p.url).hostname);
         for (const [m] of p.html.matchAll(/personio|recruitee|teamtailor|greenhouse(?=\.io)|ashby(?=hq)|lever(?=\.co\b)/gi)) named.add(m.toLowerCase());
         if (u === x.url) hosts.push(new URL(p.url).hostname.replace(/^www\./, '')); // renamed company: the homepage redirects
         const board = check(findBoard(p.url)) ?? own(p) ?? check(findBoard(p.html, ok));
@@ -139,6 +157,6 @@ async function linked(x, page) {
     }
     for (const u of level2.slice(0, 4)) { const r = await look(u); if (r?.board) return r; }
     // Investors and recruiters link boards of other companies: there the name of a job system says nothing about their own board.
-    return { board: null, reached, other, hosts, named: other ? new Set() : named };
+    return { board: null, reached, other, hosts, visited: [...visited], named: other ? new Set() : named };
 }
-export const readBoard = (b, get) => BOARDS[b.ats](b.slug, get, b.eu);
+export const readBoard = (b, get, raw, pages) => (b.ats === 'careersite' ? readCareerSite(b.slug, raw, pages) : BOARDS[b.ats](b.slug, get, b.eu));

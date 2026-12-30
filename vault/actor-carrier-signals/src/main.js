@@ -1,12 +1,14 @@
 import { Actor, log } from 'apify';
-import { T, AUTH_SIGNALS, states, places, ymd, addDays, dot, docket, chunk, renewalDays, currentPolicy, isCovered, stillTrue, passes, narrow, mayPass, toLead } from './lib.js';
+import { T, AUTH_SIGNALS, states, places, names, period, ymd, changed, dot, docket, chunk, renewalDays, currentPolicy, isCovered, stillTrue, passes, narrow, mayPass, toLead } from './lib.js';
 
 await Actor.init();
 const i = (await Actor.getInput()) ?? {};
-const { signals = ['new_authority'], daysBack = 7, renewalFromDays = 30, renewalToDays = 45, maxResults = 100, onlyNew = false, appToken } = i;
-const st = states(i.states); const f = { ...i, states: st.ok, places: places(i.places) };
+const { signals = ['new_authority'], renewalFromDays = 30, renewalToDays = 45, maxResults = 100, onlyNew = false, appToken } = i;
+const st = states(i.states); const f = { ...i, states: st.ok, places: places(i.places), names: names(i.nameContains) };
 // Without this a typing error would give leads from every state, or none.
 if (st.bad.length) await Actor.exit(`Unknown state: ${st.bad.join(', ')}. Use two-letter codes, for example TX.`, { exitCode: 1 });
+const { back, min, error: badPeriod } = period(new Date(), i);
+if (badPeriod) await Actor.exit(badPeriod, { exitCode: 1 });
 if (renewalToDays < renewalFromDays) await Actor.exit('renewalToDays must be equal to or greater than renewalFromDays.', { exitCode: 1 });
 
 const now = new Date(); const today = ymd(now);
@@ -34,7 +36,7 @@ async function* events(signal) {
             const days = [...renewalDays(now, renewalFromDays, renewalToDays).keys()];
             rows = await soql(T.insur, `SELECT docket_number,usdot_number,policy_no,effective_date WHERE ins_form_code in('BMC-91','BMC-91X') AND effective_date<='${today}' AND (${days.map((d) => `effective_date like '%${d}'`).join(' OR ')}) ORDER BY effective_date DESC,usdot_number,policy_no LIMIT ${PAGE} OFFSET ${o}`);
         } else {
-            rows = await soql(T.hist, `SELECT docket_number,usdot_number,op_auth_type,op_auth_status,reason,status_change_date WHERE ${AUTH_SIGNALS[signal].where} AND status_change_date>='${ymd(addDays(now, -daysBack))}' ORDER BY status_change_date DESC,usdot_number,docket_number,op_auth_type LIMIT ${PAGE} OFFSET ${o}`);
+            rows = await soql(T.hist, `SELECT docket_number,usdot_number,op_auth_type,op_auth_status,reason,status_change_date WHERE ${AUTH_SIGNALS[signal].where} AND ${changed(now, back, min)} ORDER BY status_change_date DESC,usdot_number,docket_number,op_auth_type LIMIT ${PAGE} OFFSET ${o}`);
         }
         yield* chunk(rows, 300);
         if (rows.length < PAGE) return;

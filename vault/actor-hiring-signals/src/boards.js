@@ -1,16 +1,16 @@
 // Official public job board APIs. Each returns [{id,title,department,location,url,postedAt}] or null when the board does not exist.
 const enc = encodeURIComponent;
-const iso = (x) => { const d = new Date(typeof x === 'string' ? x.replace(' UTC', 'Z').replace(/^(\S+) (\S+Z)$/, '$1T$2') : x); return x == null || Number.isNaN(+d) ? null : d.toISOString().slice(0, 10); };
+export const iso = (x) => { const d = new Date(typeof x === 'string' ? x.replace(' UTC', 'Z').replace(/^(\S+) (\S+Z)$/, '$1T$2') : x); return x == null || Number.isNaN(+d) ? null : d.toISOString().slice(0, 10); };
 const job = (id, title, department, location, url, posted) => ({ id: String(id), title: (title ?? '').trim(), department: department || null, location: location || null, url: url || null, postedAt: iso(posted) });
 
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
-const unescape = (t) => t.replace(/&(#x?[\da-f]+|\w+);/gi, (m, e) => {
+export const unescape = (t) => t.replace(/&(#x?[\da-f]+|\w+);/gi, (m, e) => {
     if (e[0] !== '#') return ENT[e.toLowerCase()] ?? m;
     const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1));
     return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m;
 });
 const tag = (xml, t) => unescape(new RegExp(`<${t}>(?:\\s*<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>\\s*)?</${t}>`).exec(xml)?.[1] ?? '').trim() || null;
-const join = (a, by = ', ') => [...new Set(a.map((x) => x?.trim()).filter(Boolean))].join(by) || null;
+export const join = (a, by = ', ') => [...new Set(a.map((x) => x?.trim()).filter(Boolean))].join(by) || null;
 
 /** "Posted 6 Days Ago" -> date. "30+" has no exact date. */
 export function workdayDate(s, now = Date.now()) {
@@ -168,6 +168,7 @@ export function findBoard(text, prefer = () => false) {
 /** Public address of a board. */
 export const boardUrl = ({ ats, slug, eu }) => {
     if (ats === 'workday') { const [h, t, s] = slug.split('/'); return `https://${h}/${/myworkdaysite/i.test(h) ? `recruiting/${t}/` : ''}${s}`; }
+    if (ats === 'careersite') return `https://${slug}`;
     if (ats === 'recruitee') return `https://${slug.includes('.') ? slug : `${slug}.recruitee.com`}`;
     const sub = { personio: 'jobs.personio.de', teamtailor: 'teamtailor.com', bamboohr: 'bamboohr.com', pinpoint: 'pinpointhq.com', jazzhr: 'applytojob.com' }[ats];
     if (sub) return `https://${slug.includes('.') ? slug : `${slug}.${sub}`}${ats === 'bamboohr' ? '/careers' : ats === 'jazzhr' ? '/apply' : ''}`;

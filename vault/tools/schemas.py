@@ -24,7 +24,7 @@ F = {
     company=(S, "The website or link you entered."), **MISS, signals=(A, "Hiring signals, for example LEADERSHIP_HIRE or OPEN_ROLES_UP."), openRoles=(N, "Number of open roles."),
     postedLast30Days=(N, "Open roles posted in the last 30 days, if the job board shows dates."), rolesByTeam=(O, "Number of open roles per team."), newRoles=(OA, "Roles that opened since the last run."),
     closedRoles=(A, "Titles of roles that closed since the last run."), keywordMatches=(OA, "Roles that match your keywords."), previousCheck=(S, "Date of the last run for this company."),
-    jobBoard=(S, "Job board system, for example greenhouse."), jobBoardId=(S, "Name of the company on that job board."), checkedAt=(S, "Time of this check."), roles=(OA, "All open roles, if you asked for them."))),
+    jobBoard=(S, "Job board system, for example greenhouse, or careersite for the company's own career site."), jobBoardId=(S, "Name of the company on that job board, or the address of its career site."), checkedAt=(S, "Time of this check."), roles=(OA, "All open roles, if you asked for them."))),
  "actor-ats-jobs": ("Jobs", "jobs", "One row per open job with company, location, salary, description and apply link.", dict(
     id=(S, "Id of the job, with the job board system in front."), title=(S, "Job title."), company=(S, "Company name."), location=(S, "Locations, separated by a semicolon."), workplaceType=(S, "Remote, Hybrid or On-site, if known."),
     remote=(B, "True for fully remote jobs."), department=(S, "Department or team."), employmentType=(S, "For example Full-time or Internship, if known."), postedAt=(S, "Date the job was first published (YYYY-MM-DD)."), url=(S, "Link to the job."), applyUrl=(S, "Link to apply."),

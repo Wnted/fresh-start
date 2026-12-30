@@ -3,6 +3,7 @@ import { Actor, log } from 'apify';
 import { boardUrl } from './boards.js';
 import { fromRow, parseInput, split, resolve, readBoard } from './resolve.js';
 import { analyse } from './signals.js';
+import { unpack } from './careersite.js';
 
 await Actor.init();
 const { companies = [], dataset, maxFromDataset = 500, keywords = [], onlyChanges = false, includeAllRoles = false } = (await Actor.getInput()) ?? {};
@@ -16,7 +17,7 @@ async function get(url, body, asText) {
     for (let k = 0; k < 4; k++) {
         try {
             const r = await fetch(url, { ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}), headers: { ...UA, Accept: asText ? '*/*' : 'application/json', 'Accept-Language': 'en-US', ...(body ? { 'Content-Type': 'application/json' } : {}) }, signal: AbortSignal.timeout(60000) });
-            if (r.redirected && new URL(r.url).hostname === 'www.bamboohr.com') { await r.body?.cancel(); return null; } // closed account
+            if (r.redirected && /^https:\/\/(www\.bamboohr\.com|[^/]+\.bamboohr\.com\/(login|settings\/account\/expired)\.php)/.test(r.url)) { await r.body?.cancel(); return null; } // closed account, or its job page is switched off
             if (r.ok) return await (asText ? r.text() : r.json());
             await r.body?.cancel();
             if (r.status === 404) return null;
@@ -26,6 +27,22 @@ async function get(url, body, asText) {
         await sleep(1500 * 2 ** k);
     }
     throw new Error(`Job board could not be read (${last})`);
+}
+/** robots.txt, sitemap or job page of a career site. null = does not exist. Throws when it could not be read. */
+async function raw(url) {
+    let last;
+    for (let k = 0; k < 3; k++) {
+        try {
+            const r = await fetch(url, { headers: { ...UA, Accept: '*/*' }, signal: AbortSignal.timeout(20000) });
+            if (r.ok) return { url: r.url, body: unpack(Buffer.from(await r.arrayBuffer())) };
+            await r.body?.cancel();
+            if (r.status === 404 || r.status === 410) return null;
+            last = `HTTP ${r.status}`;
+            if (r.status < 500 && r.status !== 429) break;
+        } catch (e) { last = e.message; }
+        await sleep(1500 * 2 ** k);
+    }
+    throw new Error(`Career site could not be read (${last})`);
 }
 async function page(url) {
     try {
@@ -66,16 +83,19 @@ reported = rows.filter((r) => r.found).length; checked = reported + unchanged.le
 async function one(x) {
     const miss = async (error) => { missed++; await Actor.pushData({ company: x.text, found: false, error }); };
     if (x.error) return miss(x.error);
-    const k = key(x);
+    const k = key(x); let part = null;
     if (seen.has(k)) return null;
     seen.add(k);
     try {
         const old = await store.getValue(k);
-        let board = old?.board; let jobs = board ? await readBoard(board, get) : null;
+        let board = old?.board; const pages = ((!board || board.ats === 'careersite') && await store.getValue(`${k}-pages`)) || {}; part = pages;
+        let jobs = null;
+        // An own career site that no longer works may have moved to a job board: then it is looked for again.
+        if (board) try { jobs = await readBoard(board, get, raw, pages); } catch (e) { if (board.ats !== 'careersite') throw e; }
         if (!jobs) {
-            const r = await resolve(x, page, get);
-            if (!r.board) return await miss(r.same ? `A job board with this name exists, but nothing shows that it belongs to this website. If it is the right one, use this link instead of the website: ${boardUrl(r.same)}` : r.reached === false ? 'Website could not be opened.' : r.other ? `Only a job board with another name is linked. If it is the right one, use this link instead of the website: ${boardUrl(r.other)}` : 'No supported job board is linked on this website.');
-            board = r.board; jobs = await readBoard(board, get);
+            const r = await resolve(x, page, get, raw);
+            if (!r.board) return await miss(r.same ? `A job board with this name exists, but nothing shows that it belongs to this website. If it is the right one, use this link instead of the website: ${boardUrl(r.same)}` : r.elsewhere ? `Only a career site with another name was found, maybe of the parent company. If it is the right one, use it instead of the website: https://${r.elsewhere}` : r.reached === false ? 'Website could not be opened.' : r.other ? `Only a job board with another name is linked. If it is the right one, use this link instead of the website: ${boardUrl(r.other)}` : 'No supported job board is linked on this website.');
+            board = r.board; jobs = await readBoard(board, get, raw, pages);
             if (!jobs) return await miss(`The linked ${board.ats} job board is empty or does not exist.`);
         }
         // Another board than last time (company switched system): start a new baseline.
@@ -92,8 +112,12 @@ async function one(x) {
         checked++;
         if (onlyChanges && !changed) { unchanged.push(x.text); await kv.setValue('UNCHANGED', unchanged); }
         await store.setValue(k, { ...snapshot, board });
+        if (board.ats === 'careersite') await store.setValue(`${k}-pages`, pages);
         if (res?.eventChargeLimitReached) limit = true;
-    } catch (e) { log.warning(`${x.text}: ${e.message}`); await miss(`${e.message}.${e.permanent ? '' : ' Try again later.'}`); }
+    } catch (e) {
+        // Job pages that were read before it failed are kept, so the next run goes on from there.
+        if (part && Object.keys(part).length) await store.setValue(`${k}-pages`, part);
+        log.warning(`${x.text}: ${e.message}`); await miss(`${e.message}.${e.permanent ? '' : ' Try again later.'}`); }
     return null;
 }
 const queue = inputs.filter((x) => !ready.has(x.text));

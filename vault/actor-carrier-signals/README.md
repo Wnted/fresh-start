@@ -39,11 +39,13 @@ FMCSA retired its old Licensing & Insurance tables on May 14, 2026, and they no 
 Every lead is checked again before it is delivered. A carrier that was reinstated or has bought cover since its suspension is left out, and you are not charged for it.
 
 ## Fresh leads every morning
-1. Set your signals, states, cities or ZIP codes, fleet size, number of drivers, cargo types, area of operation or hazmat.
+1. Set your signals, states, cities or ZIP codes, words in the company name, fleet size, number of drivers, cargo types, area of operation or hazmat.
 2. Turn on **Only leads not delivered before**.
 3. Save it as a task and add a daily schedule. Connect Google Sheets, a webhook, Zapier or Make if you like.
 
 You never pay twice for the same lead.
+
+To reach carriers a little later, for example 30 to 60 days after their authority was granted, set **Days back** to 60 and **At least this many days ago** to 30. For one fixed period, such as last month, fill in **From date** and **To date** instead.
 
 ## Price
 You pay per lead delivered. Set **Maximum leads** or a maximum cost per run to stay in budget.

@@ -2,7 +2,7 @@
  "actorSpecification": 1,
  "name": "career-site-jobs-api",
  "title": "Career Site Jobs API: Greenhouse, Ashby, BambooHR & more",
- "description": "Search jobs by title and location across thousands of company career sites. Read live from Greenhouse, Lever, Ashby, Workable, Personio, Recruitee, BambooHR, Teamtailor and other job boards, with salary, description and apply link. Only-new mode for alerts. $2 per 1,000 jobs.",
+ "description": "Search jobs by title and location across thousands of company career sites. Read live from Greenhouse, Lever, Ashby, Workable, Personio, Recruitee, BambooHR, JazzHR, Teamtailor and other job boards, with salary, description and apply link. Only-new mode for alerts. $2 per 1,000 jobs.",
  "version": "1.0",
  "buildTag": "latest",
  "input": "./input_schema.json",

@@ -148,3 +148,56 @@ Last check 2026-12-30 02:27 chat: not published, no token.
 - JazzHR: `SLUG.applytojob.com/apply` is a web page (title, place, department), no dates anywhere (`late: 'undated'`: with a date filter they are left out without reading); a closed account redirects to www.jazzhr.com. robots.txt only forbids /cb.
 - LOOKED AT other systems: JOIN 6,000 companies in its sitemap, but its jobs sitemap answered 403 (Cloudflare): left out. softgarden (718 companies in the newest snapshot): robots.txt forbids /api/ and /rest/, /jobs.json is 404, no feed found. Traffit 186, Freshteam 141, the rest under 80: too small.
 - A throwaway fetch script must read or cancel every response body and have a `timeout`, else it never ends.
+
+
+# Moved from STATE.md (chats 05:13 to 06:08)
+### 2026-12-30, chat of 05:13 (details: end of NOTES.md)
+- Product 5: inputs `dataset` (files another scraper found), `maxTotalMinutes`, `publishedSince`, `maxSpeakers`. 27 unit tests, restart test (4 parts), a real paid run: all fine.
+- Product 1: filters `cargoTypes`, `operations`, `hazmatOnly`, `minDrivers`, `maxDrivers`; new field `operation`. 8 unit tests, 2 full live paid runs right.
+
+### 2026-12-30, chat of 05:26
+- Product 2: inputs `names` (company names, optional state), `matchesPerName`, `dataset` (numbers found by another run); new fields `nameMatch`, `totalMatches`. 15 unit tests; live runs right, with budget stop and change memory. Not tested: resourcePicker on Apify itself.
+- Product 3: inputs `dataset` (companies another scraper found) and `maxFromDataset`. 19 unit tests, live run right, mock publish of all five fine.
+- Product 4: filter `departments` (3 of 4 leading rivals have it). 21 unit tests, live runs right.
+- Product 1: filter `places` (city, "city, state" or start of a ZIP code). 9 unit tests; live: 4 right leads, then the run was cut at 55 s because US DOT answered 503, so a full run with `places` to its end is NOT seen yet.
+
+### 2026-12-30, chat of 05:34
+- Product 3: company names work in `companies` (exact name, exactly one board; list `src/names.json.br` made by `tools/build_names.mjs`, run it after every index refresh); new fields `matchedName`, `jobBoardUrl`. 20 unit tests, live run right (8 paid, 2 free).
+- Product 1: census is asked first and the buyer's filters applied before the other two tables (`candidates`, `mayPass`). 10 unit tests. Live with `places`, two signals, 7 days: 28 leads in 27 s, to the normal end; the old code had 23 of the same after over 4 minutes and was stopped (US DOT: census 0.4 s, the carrier and insurance tables 7-10 s and 429).
+
+
+### 2026-12-30, chat of 05:45 (nothing runs any more; all texts, names and counts are up to date)
+- Index of products 3 and 4: 19,500 -> 23,799 companies, 490,000 jobs (addresses from older Common Crawl snapshots). Lever is now searched like the others (`jobBoards` has `lever`), `maxCompanies` up to 50,000, name lookup 200 times faster. Unit tests 21 + 20 fine, five live searches right.
+- Real company names: Ashby all (board page title), Lever and Pinpoint most (`tools/text_name.mjs`, from the job texts). NEVER read pages of jobs.lever.co in bulk: its robots.txt turns away named AI crawlers; api.lever.co allows all at 1 read/s.
+- Lever's European host: code ready and unit-tested (index mark `eu:slug`), NOT filled yet: happens by itself in step 0a (`levereu` goes first in the Lever build). Then test one such company live (Mobileye) in products 3 and 4.
+- Source size 2.54 MB of 3 MB as base64. Above 2.8: keep 40 instead of 60 title words per board (`top(..., 60)` in build_index.mjs).
+
+### 2026-12-30, chat of 06:08 (nothing runs any more)
+- Two new systems in products 3 and 4: **JazzHR** (robots.txt lists sitemaps with 7,270 companies and 104,000 open jobs) and **Gem** (public API, about 570 companies in the newest snapshot). Readers right on 7 live boards; unit tests 22 + 21 fine. They work BY LINK only: the index builds were stopped before the first save, so there is no index-jazzhr / index-gem yet and title searches do not cover them. The texts say so.
+- European Lever tested live by link (Mobileye right). Index now 24,572 companies, 503,000 jobs, 2.60 MB; counts and names are up to date with it.
+
+
+## 2026-12-30, chat of 07:03
+- BambooHR: a redirect to /login.php or /settings/account/expired.php means the job page is switched off: read as "no board".
+- MISTAKE, repaired: `cut_words.mjs --help` wiped the title words of all indexes (restored from a copy). The tool now refuses bad input. Copy the indexes to $TMPDIR before any tool that rewrites them.
+- Gem dates are right: many Gem jobs are old (66 fitting jobs in 60 boards, 1 from the last 60 days).
+- US DOT: a run took 5 min because of 429/503, though single questions take 0.4 to 5 s.
+
+## 2026-12-30, chat of 07:15
+- Index files have a new format (word ids by frequency, sorted, as steps; `actor-ats-jobs/src/index-file.js`): 2.01 -> 1.59 MB with all 40 words. Every tool uses pack/unpack; the old format can still be read. Round trip checked on all 11 files and in a unit test (24 now).
+- REJECTED: 25 title words per company. On 12 usual titles 16 to 31% of the fitting companies are no longer recognised.
+- Checked with the new files: 24 + 21 + 11 unit tests, live paid runs of product 4 (40 jobs = 40 charges), mock publish of all five.
+- MISTAKE, repaired: every Bash command has its own process space, so `pkill`/`pgrep` do NOT see background builds. An old build went on beside the new ones for about 4 minutes: two readers per system (Lever and others were read at twice our pace) and overwritten files. Stop a background build only with the TaskStop tool, then check that the files no longer change.
+- Workable answered 429 to all 44 requests (07:20): leave it out from here.
+
+## 2026-12-30, chat of 07:50
+- Lever index 1,344 -> 1,478 companies. Of about 1,640 old addresses only about 11% still had jobs: older Common Crawl snapshots are used up, do not dig there again.
+- Product 1: `fromDate`/`toDate` (win over daysBack; `period` in lib.js), `nameContains` (from the start of a word, legal name and DBA). 13 unit tests, live paid run right, all five input schemas valid.
+- Final check: 24 + 21 unit tests, live paid run of product 4 (30 rows = 30 charges) and product 3 (2 paid, 1 free: two boards share the name Sila), mock publish of all five fine. These ran side by side in one command (install each product in its own $TMPDIR folder, `( ... ) &`, then `wait`) in under a minute or so.
+
+## 2026-12-30, chat of 08:23: product 3, career sites (`careersite`)
+- Why: of 130 company sites tried, 108 had no supported board; about 42 of these have a sitemap with job pages holding schema.org JobPosting data (JSON-LD, or microdata on SuccessFactors), but only about 18 have up to 400 roles.
+- How: `resolve` last step `careerSite` -> `probe` (6 pages, a third must hold job data) -> `readCareerSite`. Read pages are remembered (`<key>-pages` in the store), so a repeat of 4 sites took 4 s. robots.txt (rules, crawl-delay) is followed. HTTP 403 = free error, not worked around (coolblue.nl).
+- Guards: name must fit (else free row with the link, e.g. mailchimp -> jobs.intuit.com); 3+ employers and none of them the company = left out (cherry.vc lists its portfolio's jobs); empty or unreadable = error, never "closed"; 150 s per site, then a free error and the next run goes on.
+- Known limits: SuccessFactors sites are slow (about 1 s per page) and renew dates (festo: all 148 "last 30 days"), some give no place or date (sick, ifm). dm.de -> dm-jobs.de is only shown (two-letter name). turnerconstruction.com (397 pages) was never seen to its end.
+- 28 unit tests, live paid runs: rows = charges, budget stop exact, known boards unchanged, mock publish of all five fine (before the last two guards).

@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { brotliDecompressSync } from 'node:zlib';
+import { unpack } from './index-file.js';
 import { Actor, log } from 'apify';
 import { matches, matchesText, plain, rank, bestFirst } from './match.js';
 import { KINDS, LEVELS, enrich } from './facts.js';
-import { READ, ownSite, parseCompany } from './sources.js';
+import { READ, UNDATED, ownSite, parseCompany } from './sources.js';
 
 await Actor.init();
 const input = (await Actor.getInput()) ?? {};
@@ -35,7 +35,7 @@ async function get(url, ats, asText) {
         try {
             const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; CareerSiteJobs/1.0)', Accept: asText ? '*/*' : 'application/json' }, signal: AbortSignal.timeout(45000) });
             if (r.status !== 429) refused[ats] = 0;
-            if (r.redirected && new URL(r.url).hostname === 'www.bamboohr.com') { await r.body?.cancel(); return null; } // closed account
+            if (r.redirected && /^https:\/\/(www\.bamboohr\.com|[^/]+\.bamboohr\.com\/(login|settings\/account\/expired)\.php)/.test(r.url)) { await r.body?.cancel(); return null; } // closed account, or its job page is switched off
             if (r.ok) return await (asText ? r.text() : r.json());
             await r.body?.cancel();
             if (r.status === 404) return null;
@@ -54,16 +54,18 @@ async function get(url, ats, asText) {
 
 let stop = false; let limit = false; let found = 0; let read = 0; let failed = 0; let unpaid = 0;
 const indexFile = (a) => new URL(`./index-${a}.json.br`, import.meta.url);
-const known = Object.keys(READ).filter((a) => existsSync(indexFile(a))).flatMap((a) => rank(JSON.parse(brotliDecompressSync(readFileSync(indexFile(a)))), a, f)).sort((a, b) => b.score - a.score);
+const known = Object.keys(READ).filter((a) => existsSync(indexFile(a))).flatMap((a) => rank(unpack(readFileSync(indexFile(a))), a, f)).sort((a, b) => b.score - a.score);
 let boards; const unknown = []; const companies = list(input.companies);
 // One big employer would fill a whole search, so there is a limit unless the buyer names companies or sets it.
 const maxPerCompany = input.maxPerCompany ?? (companies.length ? 0 : 25);
 if (companies.length) {
     boards = [];
     const ask = async (u) => { try { const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; CareerSiteJobs/1.0)' }, signal: AbortSignal.timeout(15000) }); if (r.ok) return await r.text(); await r.body?.cancel(); } catch { /* no such site */ } return null; };
+    // A pasted link of a company in the list: its real name is known.
+    const nameOf = new Map(known.map((b) => [`${b.ats}/${b.slug}`.toLowerCase(), b]));
     // Pasted Teamtailor links: respect robots.txt, as the company list does.
     const open = async (b) => b.ats !== 'teamtailor' || known.includes(b) || !/search=no/i.test(await ask(`https://${b.slug}.teamtailor.com/robots.txt`) ?? '');
-    const find = async (s) => { const o = await ownSite(s, ask); if (o) return o.optedOut ? [] : [o]; const l = parseCompany(s, known); const ok = await Promise.all(l.map(open)); return l.filter((_, i) => ok[i]); };
+    const find = async (s) => { const o = await ownSite(s, ask); if (o) return o.optedOut ? [] : [o]; const l = parseCompany(s, known).map((b) => nameOf.get(`${b.ats}/${b.slug}`.toLowerCase()) ?? b); const ok = await Promise.all(l.map(open)); return l.filter((_, i) => ok[i]); };
     const looked = new Map(); const todo = [...companies]; // side by side: every own address is a few requests
     await Promise.all(Array.from({ length: 8 }, async () => { while (todo.length) { const c = todo.shift(); looked.set(c, [await Promise.all(c.split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean).map(find)), await find(c)]); } }));
     for (const c of companies) {
@@ -77,7 +79,9 @@ if (companies.length) {
     boards = [...new Map(boards.map((b) => [`${b.ats}/${b.slug}`, b])).values()];
 } else {
     const no = new Set(words(input.excludeCompanies).flatMap((c) => parseCompany(c, known).map((b) => `${b.ats}/${b.slug}`)));
-    boards = known.filter((b) => !no.has(`${b.ats}/${b.slug}`) && (!systems.length || systems.includes(b.ats))).slice(0, maxCompanies);
+    // Systems without any dates can give nothing when a date is asked: reading them would cost the buyer time and money.
+    boards = known.filter((b) => !no.has(`${b.ats}/${b.slug}`) && (!systems.length || systems.includes(b.ats)) && !(f.since && UNDATED.includes(b.ats))).slice(0, maxCompanies);
+    if (!boards.length && f.since && systems.length && systems.every((a) => UNDATED.includes(a))) await Actor.fail('Pinpoint and JazzHR job boards give no posting dates. Leave "Posted within the last days" empty to search them.');
 }
 
 // Memory for "only new": one list of delivered job ids per search.

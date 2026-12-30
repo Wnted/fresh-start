@@ -5,6 +5,18 @@ export const addDays = (d, n) => new Date(d.getTime() + n * 864e5);
 export const iso = (s) => (/^\d{8}/.test(s ?? '') ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : null);
 export const dot = (s) => String(s ?? '').replace(/^0+/, '');
 export const docket = (s) => String(s ?? '').replaceAll('-', '').toUpperCase();
+/** SOQL for "changed between `back` and `min` days ago", both days included. */
+export const changed = (now, back, min) => `status_change_date>='${ymd(addDays(now, -back))}'${min > 0 ? ` AND status_change_date<'${ymd(addDays(now, 1 - min))}'` : ''}`;
+/** Exact dates win over "days back": gives { back, min } in days before today, or { error }. */
+export function period(now, { fromDate, toDate, daysBack = 7, minDaysAgo = 0 }) {
+    const ago = (s) => { const d = new Date(`${s}T00:00:00Z`); return /^\d{4}-\d\d-\d\d$/.test(s) && !Number.isNaN(+d) && ymd(d) === s.replaceAll('-', '') ? Math.floor(now / 864e5) - d / 864e5 : null; };
+    const from = fromDate?.trim(); const to = toDate?.trim();
+    for (const s of [from, to]) if (s && ago(s) === null) return { error: `Not a date: ${s}. Write it like 2026-12-01.` };
+    if (to && !from) return { error: 'With "To date", also fill in "From date".' };
+    if (from && ago(from) < 0) return { error: '"From date" is in the future.' };
+    const back = from ? ago(from) : daysBack; const min = from ? Math.max(0, to ? ago(to) : 0) : minDaysAgo;
+    return min > back ? { error: from ? '"To date" is before "From date".' : 'minDaysAgo must not be greater than daysBack.' } : { back, min };
+}
 export const chunk = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 export const num = (s) => (s === undefined || s === null || s === '' || Number.isNaN(Number(s)) ? null : Number(s));
 
@@ -50,6 +62,7 @@ export const isCovered = (rows, required, today) => coverage(rows, today) > 0 &&
 export const stillTrue = (ev, carriers, want) => carriers.some((c) => docket(c.docket_number) === docket(ev.docket_number)
     && c.op_auth_type === ev.op_auth_type && c.op_auth_status === want);
 
+const plain = (s) => String(s ?? '').toUpperCase().replace(/['’]/g, '').replace(/[^A-Z0-9]+/g, ' ').trim();
 const flat = (s) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim().replace(/^(ST|SAINT) /, 'SAINT ').replace(/^(FT|FORT) /, 'FORT ');
 /** "Dallas", "Dallas, TX" or the first digits of a ZIP code ("750") -> [{ city, state }, { zip }]. "750, 751" are two. */
 export const places = (list) => (list ?? []).flatMap((s) => { const t = String(s ?? '').trim(); return /^[\d\s,;-]+$/.test(t) ? t.split(/[\s,;]+/).map((z) => z.replace(/-.*/, '')) : [t]; }).filter(Boolean).map((t) => {
@@ -57,10 +70,13 @@ export const places = (list) => (list ?? []).flatMap((s) => { const t = String(s
     const m = t.match(/^(.+?)\s*,\s*([^,]+)$/); const st = m && states([m[2]]);
     return st?.ok.length === 1 && !st.bad.length ? { city: flat(m[1]), state: st.ok[0] } : { city: flat(t) };
 });
+/** Words of a company name, compared from the start of a word: "truck" fits "ABC TRUCKING LLC". */
+export const names = (list) => (list ?? []).map(plain).filter(Boolean);
 const inPlace = (lead, p) => (p.zip ? String(lead.zip ?? '').startsWith(p.zip) : flat(lead.city) === p.city && (!p.state || lead.state === p.state));
 
 export function passes(lead, f) {
     if (f.states?.length && !f.states.includes(lead.state)) return false;
+    if (f.names?.length && !f.names.some((n) => ` ${plain(lead.legalName)} | ${plain(lead.dbaName)} `.includes(` ${n}`))) return false;
     if (f.places?.length && !f.places.some((p) => inPlace(lead, p))) return false;
     if (f.minPowerUnits != null && !(lead.powerUnits >= f.minPowerUnits)) return false;
     if (f.maxPowerUnits != null && !(lead.powerUnits != null && lead.powerUnits <= f.maxPowerUnits)) return false;

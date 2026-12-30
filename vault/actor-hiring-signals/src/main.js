@@ -11,12 +11,13 @@ const UA = { 'User-Agent': 'Mozilla/5.0 (compatible; HiringSignals/1.0)' };
 const sleep = (ms) => new Promise((s) => setTimeout(s, ms));
 
 /** JSON of a job board API. null = does not exist. Throws when it could not be read, so a failure never looks like "no jobs". */
-async function get(url, body) {
+async function get(url, body, asText) {
     let last;
     for (let k = 0; k < 4; k++) {
         try {
-            const r = await fetch(url, { ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}), headers: { ...UA, Accept: 'application/json', 'Accept-Language': 'en-US', ...(body ? { 'Content-Type': 'application/json' } : {}) }, signal: AbortSignal.timeout(60000) });
-            if (r.ok) return await r.json();
+            const r = await fetch(url, { ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}), headers: { ...UA, Accept: asText ? '*/*' : 'application/json', 'Accept-Language': 'en-US', ...(body ? { 'Content-Type': 'application/json' } : {}) }, signal: AbortSignal.timeout(60000) });
+            if (r.redirected && new URL(r.url).hostname === 'www.bamboohr.com') { await r.body?.cancel(); return null; } // closed account
+            if (r.ok) return await (asText ? r.text() : r.json());
             await r.body?.cancel();
             if (r.status === 404) return null;
             last = `HTTP ${r.status}`;
@@ -55,7 +56,7 @@ async function one(x) {
         let board = old?.board; let jobs = board ? await readBoard(board, get) : null;
         if (!jobs) {
             const r = await resolve(x, page, get);
-            if (!r.board) return await miss(r.reached === false ? 'Website could not be opened.' : r.other ? `Only a job board with another name is linked. If it is the right one, use this link instead of the website: ${boardUrl(r.other)}` : 'No supported job board is linked on this website.');
+            if (!r.board) return await miss(!r.other && r.same ? `A job board with this name exists, but nothing shows that it belongs to this website. If it is the right one, use this link instead of the website: ${boardUrl(r.same)}` : r.reached === false ? 'Website could not be opened.' : r.other ? `Only a job board with another name is linked. If it is the right one, use this link instead of the website: ${boardUrl(r.other)}` : 'No supported job board is linked on this website.');
             board = r.board; jobs = await readBoard(board, get);
             if (!jobs) return await miss(`The linked ${board.ats} job board is empty or does not exist.`);
         }
@@ -77,7 +78,7 @@ async function one(x) {
     return null;
 }
 const queue = [...inputs];
-await Promise.all(Array.from({ length: 5 }, async () => {
+await Promise.all(Array.from({ length: 8 }, async () => {
     while (queue.length && !limit) { await one(queue.shift()); await Actor.setStatusMessage(`${checked + missed} of ${inputs.length} companies done`); }
 }));
 await Actor.exit(`${checked} companies checked, ${reported} reported${missed ? `, ${missed} without result (free)` : ''}${limit ? '. Stopped at your maximum cost per run' : ''}.`);

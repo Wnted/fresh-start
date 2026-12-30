@@ -20,11 +20,11 @@ def to_words(tokens, times, offset, end):
 def cues(words, max_chars=84, max_secs=6.5, gap=1.2):
     out, cur = [], []
     def flush():
-        if cur: out.append(dict(start=round(cur[0][0], 2), end=round(cur[-1][1], 2), text=' '.join(w[2] for w in cur)))
+        if cur: out.append(dict(start=round(cur[0][0], 2), end=round(cur[-1][1], 2), text=' '.join(w[2] for w in cur), **({'speaker': cur[0][3]} if len(cur[0]) > 3 else {})))
         cur.clear()
     n = 0
     for w in words:
-        if cur and (w[0] - cur[-1][1] > gap or n + len(w[2]) > max_chars or w[1] - cur[0][0] > max_secs): flush(); n = 0
+        if cur and (w[3:] != cur[-1][3:] or w[0] - cur[-1][1] > gap or n + len(w[2]) > max_chars or w[1] - cur[0][0] > max_secs): flush(); n = 0
         cur.append(w); n += len(w[2]) + 1
         if re.search(r'[.!?…]["”’)]?$', w[2]) and n > 25: flush(); n = 0
     flush()
@@ -32,11 +32,12 @@ def cues(words, max_chars=84, max_secs=6.5, gap=1.2):
 
 
 def paragraphs(cs, gap=2.0, chars=600):
-    out, cur, last = [], '', None
+    out, cur, last, who = [], '', None, None
     for c in cs:
         ended = cur[-1:] in ('.', '!', '?')
-        if cur and ((c['start'] - last > gap and ended) or (len(cur) > chars and ended) or len(cur) > 3 * chars): out.append(cur); cur = ''
-        cur = f"{cur} {c['text']}".strip(); last = c['end']
+        if cur and (c.get('speaker') != who or (c['start'] - last > gap and ended) or (len(cur) > chars and ended) or len(cur) > 3 * chars): out.append(cur); cur = ''
+        if not cur and c.get('speaker') and c['speaker'] != who: cur = f"{c['speaker']}:"
+        cur = f"{cur} {c['text']}".strip(); last = c['end']; who = c.get('speaker')
     if cur: out.append(cur)
     return '\n\n'.join(out)
 
@@ -46,8 +47,10 @@ def stamp(s, sep):
     return f'{ms // 3600000:02}:{ms // 60000 % 60:02}:{ms // 1000 % 60:02}{sep}{ms % 1000:03}'
 
 
-def srt(cs): return '\n'.join(f"{i}\n{stamp(c['start'], ',')} --> {stamp(c['end'], ',')}\n{c['text']}\n" for i, c in enumerate(cs, 1))
-def vtt(cs): return 'WEBVTT\n\n' + '\n'.join(f"{stamp(c['start'], '.')} --> {stamp(c['end'], '.')}\n{c['text']}\n" for c in cs)
+def said(c, last): return f"{c['speaker']}: {c['text']}" if c.get('speaker') and c['speaker'] != last else c['text']
+def named(cs): return [{**c, 'text': said(c, cs[i - 1].get('speaker') if i else None)} for i, c in enumerate(cs)]
+def srt(cs): return '\n'.join(f"{i}\n{stamp(c['start'], ',')} --> {stamp(c['end'], ',')}\n{c['text']}\n" for i, c in enumerate(named(cs), 1))
+def vtt(cs): return 'WEBVTT\n\n' + '\n'.join(f"{stamp(c['start'], '.')} --> {stamp(c['end'], '.')}\n{c['text']}\n" for c in named(cs))
 
 
 def script(s):

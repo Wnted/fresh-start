@@ -7,6 +7,18 @@ const COUNTRIES = {
     us: ['united states', 'usa', 'u.s.', 'us', 'united states of america'], uk: ['united kingdom', 'uk', 'england', 'scotland', 'wales', 'great britain', 'gb'],
     canada: ['canada'], germany: ['germany', 'deutschland'], austria: ['austria', 'osterreich'], switzerland: ['switzerland', 'schweiz', 'suisse'], france: ['france'], spain: ['spain', 'espana'], belgium: ['belgium', 'belgie', 'belgique'], netherlands: ['netherlands', 'nederland'], uae: ['united arab emirates', 'uae'],
 };
+// Every other country, with its name in the languages the boards use ("Allemagne", "Spanien").
+const CODE = {}; // nl -> netherlands, only for what the buyer types; codes that are also US states mean the state
+const REGION = { us: 'US', uk: 'GB', canada: 'CA', germany: 'DE', austria: 'AT', switzerland: 'CH', france: 'FR', spain: 'ES', belgium: 'BE', netherlands: 'NL', uae: 'AE' };
+const ISO = 'AE AF AL AM AO AR AT AU AZ BA BD BE BG BH BO BR BW BY CA CH CI CL CM CN CO CR CY CZ DE DK DO DZ EC EE EG ES ET FI FR GB GE GH GR GT HK HN HR HU ID IE IL IN IQ IS IT JM JO JP KE KH KR KW KZ LB LK LT LU LV MA MD ME MK MM MT MU MX MY NG NI NL NO NP NZ OM PA PE PH PK PL PR PT PY QA RO RS RU RW SA SE SG SI SK SN SV TH TN TR TW TZ UA UG US UY UZ VE VN ZA ZM ZW'.split(' ');
+const NAMES = ['en', 'de', 'fr', 'es', 'nl', 'it', 'pt', 'pl'].map((l) => new Intl.DisplayNames([l], { type: 'region' }));
+const MORE = { KR: ['south korea', 'korea'], CZ: ['czech republic', 'czechia'], TR: ['turkey', 'turkiye'], HK: ['hong kong'], VN: ['vietnam', 'viet nam'], MK: ['macedonia'], CI: ['ivory coast'] };
+for (const iso of ISO) {
+    const names = [...NAMES.map((n) => plain(n.of(iso))), ...(MORE[iso] ?? [])];
+    const k = Object.keys(REGION).find((x) => REGION[x] === iso) ?? names[0];
+    CODE[iso.toLowerCase()] = k;
+    COUNTRIES[k] = [...new Set([...(COUNTRIES[k] ?? []), ...names])];
+}
 // Larger cities, for job boards that name only the city. Names that are also well known elsewhere are left out.
 const CITIES = {
     germany: 'berlin hamburg munchen munich koln cologne frankfurt stuttgart dusseldorf leipzig dortmund essen bremen dresden hannover hanover nurnberg nuremberg duisburg bochum wuppertal bielefeld bonn munster mannheim karlsruhe augsburg wiesbaden monchengladbach braunschweig kiel chemnitz aachen magdeburg freiburg krefeld lubeck mainz erfurt rostock kassel potsdam saarbrucken oldenburg osnabruck heidelberg darmstadt regensburg wurzburg ingolstadt ulm heilbronn pforzheim wolfsburg gottingen reutlingen koblenz jena trier erlangen walldorf',
@@ -14,35 +26,54 @@ const CITIES = {
     netherlands: 'amsterdam rotterdam utrecht eindhoven groningen tilburg almere breda nijmegen arnhem haarlem amersfoort apeldoorn enschede zwolle leiden maastricht dordrecht zoetermeer den-haag the-hague s-hertogenbosch den-bosch',
     uk: 'london manchester birmingham leeds glasgow edinburgh liverpool bristol sheffield cardiff belfast nottingham leicester southampton newcastle-upon-tyne milton-keynes oxford cambridge reading brighton',
     france: 'paris lyon marseille toulouse bordeaux nantes lille strasbourg montpellier rennes grenoble', spain: 'madrid barcelona sevilla bilbao malaga zaragoza', belgium: 'brussels bruxelles brussel antwerpen antwerp gent ghent leuven',
+    us: 'san-francisco sf nyc new-york-city brooklyn manhattan queens bronx staten-island los-angeles chicago houston austin dallas fort-worth san-antonio el-paso seattle bellevue boston denver boulder atlanta miami orlando tampa jacksonville philadelphia pittsburgh phoenix scottsdale tempe san-diego san-jose-ca san-mateo palo-alto mountain-view menlo-park redwood-city sunnyvale santa-clara santa-monica oakland sacramento irvine las-vegas salt-lake-city lehi minneapolis detroit cleveland cincinnati indianapolis nashville raleigh charlotte baltimore washington-dc washington-d.c. new-orleans st.-louis kansas-city milwaukee omaha bay-area silicon-valley',
+    canada: 'toronto montreal vancouver calgary ottawa edmonton winnipeg quebec mississauga', india: 'bangalore bengaluru mumbai pune hyderabad chennai gurgaon gurugram noida new-delhi delhi kolkata ahmedabad',
+    ireland: 'dublin cork galway limerick', australia: 'sydney melbourne brisbane perth adelaide canberra', poland: 'warsaw warszawa krakow cracow wroclaw gdansk poznan katowice', italy: 'milan milano rome roma torino turin bologna', portugal: 'lisbon lisboa porto',
+    sweden: 'stockholm goteborg gothenburg malmo', denmark: 'copenhagen kobenhavn aarhus', norway: 'oslo', finland: 'helsinki espoo', czechia: 'prague praha brno', israel: 'tel-aviv jerusalem herzliya haifa', japan: 'tokyo osaka', brazil: 'sao-paulo rio-de-janeiro', mexico: 'mexico-city guadalajara monterrey', romania: 'bucharest cluj', hungary: 'budapest', singapore: 'singapore',
 };
 for (const [k, v] of Object.entries(CITIES)) CITIES[k] = v.split(' ').map((x) => x.replace(/-/g, ' '));
 const SAME = [['munchen', 'munich'], ['koln', 'cologne'], ['wien', 'vienna'], ['zurich', 'zuerich'], ['nurnberg', 'nuremberg'], ['hannover', 'hanover'], ['den haag', 'the hague'], ['antwerpen', 'antwerp'], ['gent', 'ghent'], ['brussels', 'brussel', 'bruxelles'], ['luzern', 'lucerne'], ['sevilla', 'seville'], ['lisbon', 'lisboa'], ['milan', 'milano'], ['rome', 'roma'], ['prague', 'praha'], ['warsaw', 'warszawa'], ['copenhagen', 'kobenhavn']];
 /** "Berlin", "Office Berlin" -> Germany. "London, Ontario" and "Cambridge, MA" name their region, so the city alone proves nothing. */
-const cityIn = (loc, country) => String(loc).split(/[;|/•]/).some((p) => !/,/.test(p) && !inUS(p) && CITIES[country].some((c) => has(plain(p), c)));
+const CA_PROVINCE = /,\s*(ON|BC|AB|QC|MB|SK|NS|NB)(?![A-Za-z])|\b(Alberta|British Columbia|Manitoba|Saskatchewan|Nova Scotia|New Brunswick|Newfoundland)\b|,\s*(Ontario|Qu[eé]bec)\b/;
+const cityIn = (loc, country) => String(loc).split(/[;|/•]/).some((p) => p.split(',').every((x) => has(plain(x), CITIES[country])) && (country === 'us' ? !abroad(p) : !inUS(p)));
+/** Names a country other than the US (the country Georgia may be the state). */
+const OTHERS = Object.keys(COUNTRIES).filter((k) => k !== 'us' && k !== 'georgia').flatMap((k) => COUNTRIES[k]);
+const abroad = (p) => has(named(p), OTHERS);
+/** Text for country names: New Mexico is not Mexico, Northern Ireland is not Ireland. */
+const named = (loc) => plain(loc).replace(/\bnew mexico\b/g, 'nm').replace(/\bnorthern ireland\b/g, 'united kingdom');
 const STATES = 'al alabama ak alaska az arizona ar arkansas ca california co colorado ct connecticut de delaware fl florida ga georgia hi hawaii id idaho il illinois in indiana ia iowa ks kansas ky kentucky la louisiana me maine md maryland ma massachusetts mi michigan mn minnesota ms mississippi mo missouri mt montana ne nebraska nv nevada nh new-hampshire nj new-jersey nm new-mexico ny new-york nc north-carolina nd north-dakota oh ohio ok oklahoma or oregon pa pennsylvania ri rhode-island sc south-carolina sd south-dakota tn tennessee tx texas ut utah vt vermont va virginia wa washington wv west-virginia wi wisconsin wy wyoming dc district-of-columbia'.split(' ').map((x) => x.replace(/-/g, ' '));
+const STATE_NAMES = STATES.filter((s, i) => i % 2 && s !== 'georgia');
 const CODES = new Set(STATES.filter((_, i) => i % 2 === 0));
 // Places abroad whose country code looks like a US state: Berlin, DE - Bangalore, IN - Tel Aviv, IL - Toronto, CA.
-const ABROAD = /\b(berlin|munich|munchen|hamburg|frankfurt|cologne|koln|dusseldorf|stuttgart|leipzig|dresden|bangalore|bengaluru|mumbai|delhi|hyderabad|pune|chennai|gurgaon|gurugram|noida|kolkata|ahmedabad|jaipur|kochi|tel aviv|tel-aviv|jerusalem|herzliya|haifa|ramat gan|toronto|vancouver|montreal|ottawa|calgary|waterloo|edmonton|quebec|bogota|medellin|jakarta|casablanca|india|germany|israel|canada|colombia|on, ca|bc, ca|qc, ca|ab, ca)\b/;
-const has = (text, phrase) => { const p = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return new RegExp(`(^|[^a-z0-9])${p}(?![a-z0-9])`).test(text); };
+const ABROAD = /\b(?!vancouver, wa)(berlin|munich|munchen|hamburg|frankfurt|cologne|koln|dusseldorf|stuttgart|leipzig|dresden|bangalore|bengaluru|mumbai|delhi|hyderabad|pune|chennai|gurgaon|gurugram|noida|kolkata|ahmedabad|jaipur|kochi|tel aviv|tel-aviv|jerusalem|herzliya|haifa|ramat gan|toronto|vancouver|montreal|ottawa|calgary|waterloo|edmonton|quebec|milano|roma|torino|napoli|bogota|medellin|jakarta|casablanca|india|germany|israel|canada|colombia|on, ca|bc, ca|qc, ca|ab, ca)\b/;
+const RX = new Map();
+/** One of the phrases stands in the text as whole words. */
+const has = (text, phrases) => {
+    let r = RX.get(phrases);
+    if (!r) RX.set(phrases, r = new RegExp(`(^|[^a-z0-9])(?:${[phrases].flat().map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![a-z0-9])`));
+    return r.test(text);
+};
 
 /** Is a job in the US? Looks for the country, a full state name or ", CA" at the end of a part. */
 export function inUS(loc) {
-    if (COUNTRIES.us.some((c) => has(plain(loc), c))) return true;
+    if (has(plain(loc), COUNTRIES.us)) return true;
     return String(loc).split(/[;|/•]| or | and /).some((p) => {
-        const m = /,\s*([A-Z]{2})(?:\s+\d{5})?\s*(?:\(.*\))?$/.exec(p.trim());
+        // ", CA" and "Baldwin NY"
+        const m = /(?:,\s*|[a-z.]\s+)([A-Z]{2}|(?<=,\s*)[A-Z][a-z])(?:\s+\d{5})?\s*(?:\(.*\))?$/.exec(p.trim());
         if (m && CODES.has(m[1].toLowerCase()) && !ABROAD.test(plain(p))) return true;
         // Georgia alone may be the country.
-        return STATES.some((s, i) => i % 2 && s !== 'georgia' && has(plain(p), s));
-    });
+        return has(plain(p), STATE_NAMES) || (/,\s*georgia\b/i.test(p) && has(plain(p), ['atlanta', 'savannah', 'augusta', 'alpharetta', 'marietta', 'athens', 'macon']));
+    }) || cityIn(loc, 'us');
 }
 /** Does a location text match one wanted place? */
 export function inPlace(loc, want) {
-    const w = plain(want).trim(); const l = plain(loc);
+    let w = plain(want).trim(); const l = plain(loc);
+    if (CODE[w] && !CODES.has(w)) w = COUNTRIES[CODE[w]][0];
     if (!w) return true;
     if (COUNTRIES.us.includes(w)) return inUS(loc);
-    for (const [k, v] of Object.entries(COUNTRIES)) if (v.includes(w)) return v.some((x) => has(l, x)) || (!!CITIES[k] && cityIn(loc, k));
+    for (const [k, v] of Object.entries(COUNTRIES)) if (w !== 'georgia' && v.includes(w)) return has(named(loc), v) || (k === 'canada' && CA_PROVINCE.test(loc)) || (!!CITIES[k] && cityIn(loc, k));
     const same = SAME.find((a) => a.includes(w));
-    if (same) return same.some((x) => has(l, x));
+    if (same) return has(l, same);
     const i = STATES.indexOf(w);
     if (i >= 0 && w !== 'georgia') { const code = STATES[i - (i % 2)].toUpperCase(); return has(l, STATES[i - (i % 2) + 1]) || new RegExp(`,\\s*${code}(?![A-Za-z])`).test(loc); }
     const cs = w.split(',').map((p) => p.trim()).filter(Boolean);
@@ -59,19 +90,37 @@ export function matches(job, f) {
     if (f.titles.length && !f.titles.some((p) => titleHas(job.title, p))) return false;
     if (f.exclude.some((p) => titleHas(job.title, p))) return false;
     if (f.remoteOnly && !job.remote) return false;
-    if (f.locations.length && !f.locations.some((p) => inPlace(job.location ?? '', p))) return false;
-    if (f.since && (!job.postedAt || job.postedAt < f.since)) return false;
+    if (f.locations.length && !f.locations.some((p) => inPlace(job.location ?? '', p) || (job.remote && /^\s*remote\s*$/i.test(p)))) return false;
+    if (f.since && !job.late && (!job.postedAt || job.postedAt < f.since)) return false;
     return true;
+}
+/** Filters that need the description or salary, checked last. A keyword line fits when all its words are in the title or description. */
+export function matchesText(job, extra, f) {
+    if (f.minSalary) {
+        const top = extra.salaryMax ?? extra.salaryMin; const year = { year: 1, month: 12, week: 52, day: 260, hour: 2080 }[extra.salaryPeriod];
+        if (!top || !year || top * year < f.minSalary) return false;
+    }
+    if (!f.keywords?.length) return true;
+    const t = new Set(words(`${job.title} ${extra.description ?? ''}`));
+    return f.keywords.some((k) => { const p = words(k); return p.length > 0 && p.every((x) => t.has(x) || t.has(`${x}s`)); });
 }
 /** Order boards: those whose known titles and places fit the search first, then larger ones. */
 export function rank(index, ats, f) {
     const id = new Map(index.words.map((w, i) => [w, i]));
     const T = f.titles.map((p) => words(p).map((w) => [id.get(w), id.get(`${w}s`)]));
     // A country also counts when a board only shows its cities.
-    const L = f.locations.flatMap((p) => { const k = Object.keys(COUNTRIES).find((c) => COUNTRIES[c].includes(plain(p).trim())); return [words(p).map((w) => id.get(w)), ...(CITIES[k] ?? []).filter((c) => !c.includes(' ')).map((c) => [id.get(c)])]; });
+    const L = f.locations.flatMap((p) => { const q = plain(p).trim(); const k = (!CODES.has(q) && CODE[q]) || Object.keys(COUNTRIES).find((c) => COUNTRIES[c].includes(q)); return [words(p).map((w) => id.get(w)), ...[...(COUNTRIES[k] ?? []), ...(CITIES[k] ?? [])].filter((c) => !c.includes(' ')).map((c) => [id.get(c)])]; });
     const share = (phrases, set) => Math.max(0, ...phrases.map((p) => (p.length ? p.filter((w) => [w].flat().some((x) => set.has(x))).length / p.length : 0)));
     return index.boards.map(([slug, name, n, , t, l]) => {
         const ts = T.length ? share(T, new Set(t)) : 1;
         return { ats, slug, name, n, score: (ts === 1 ? 4 : ts) + (L.length ? share(L, new Set(l)) : 0) + Math.min(n, 500) / 1000 };
     }).sort((a, b) => b.score - a.score);
+}
+
+/** Order in which one company's jobs are taken: newest first, and every different title once before the same title in another city. */
+export function bestFirst(jobs) {
+    const n = new Map();
+    return [...jobs].sort((a, b) => String(b.postedAt ?? '').localeCompare(String(a.postedAt ?? '')))
+        .map((j) => { const t = plain(j.title); const c = n.get(t) ?? 0; n.set(t, c + 1); return [c, j]; })
+        .sort((a, b) => a[0] - b[0]).map(([, j]) => j);
 }

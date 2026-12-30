@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import sherpa_onnx as so
 from feeds import UA
+from speakers import Voices
 from text import foreign, language, script, spread, to_words
 
 RATE = 16000
@@ -98,16 +99,26 @@ def decide(votes):
 class Engine:
     def __init__(self, cores):
         self.r = so.OfflineRecognizer.from_transducer(encoder=f'{MODEL}/encoder.int8.onnx', decoder=f'{MODEL}/decoder.int8.onnx', joiner=f'{MODEL}/joiner.int8.onnx', tokens=f'{MODEL}/tokens.txt', num_threads=1, model_type='nemo_transducer')
-        self.pool = ThreadPoolExecutor(cores); self.canary = {}
+        self.pool = ThreadPoolExecutor(cores); self.cores = cores; self.canary = {}; self.voices = None
         w = so.SpokenLanguageIdentificationWhisperConfig(encoder=f'{MODEL}/lid-encoder.int8.onnx', decoder=f'{MODEL}/lid-decoder.int8.onnx')
         self.lid = so.SpokenLanguageIdentification(so.SpokenLanguageIdentificationConfig(whisper=w, num_threads=1))
 
-    def listen(self, pcm, cs, places=7):
-        """The language of the file, judged by the sound in up to seven places."""
+    def hear(self, pcm, c):
+        s = self.lid.create_stream(); s.accept_waveform(RATE, pcm[c[0]:c[1]].astype(np.float32) / 32768); return self.lid.compute(s)
+
+    def listen(self, pcm, cs, hint=None, guess=None, places=7):
+        """The language of the file, judged by the sound in up to seven places, and the language per piece. Podcasts often have English
+        advertisements around another language, so when places differ, or the feed (hint) names another language, every piece is judged.
+        guess = language of the text per piece: the model only slides into English, so clear text in another heard language needs no judging."""
         good = [c for c in cs if c[1] - c[0] >= 6 * RATE] or cs; pick = [good[i * len(good) // min(places, len(good))] for i in range(min(places, len(good)))]
-        def one(c):
-            s = self.lid.create_stream(); s.accept_waveform(RATE, pcm[c[0]:c[1]].astype(np.float32) / 32768); return self.lid.compute(s)
-        return decide([one(c) for c in pick])
+        votes = list(self.pool.map(lambda c: self.hear(pcm, c), pick)); main = decide(votes); heard = {NEAR.get(v, v) for v in votes} & SUPPORTED
+        if hint in SUPPORTED and hint != main: heard.add(hint)
+        if len(heard) < 2: return main, [main] * len(cs)
+        guess = guess or [None] * len(cs); each = [NEAR.get(v, v) for v in self.pool.map(lambda x: x[1] if x[1] in heard - {'en'} else self.hear(pcm, x[0]), zip(cs, guess))]; n = collections.Counter(each)
+        real = {k for k in heard if n[k] >= max(2, 0.03 * len(cs))} or {main}
+        if hint in real: main = hint
+        elif main not in real: main = max(real, key=lambda k: n[k])
+        return main, [k if k in real else main for k in each]
 
     def forced(self, pcm, a, b, lang):
         """Canary is told the language, Parakeet guesses it. Slower and without times, so only for repairs."""
@@ -131,9 +142,14 @@ class Engine:
             if not low: break
         return best
 
-    def words(self, pcm, lang=None):
-        """lang = chosen by the user, otherwise it is heard. Returns (words, language or None)."""
-        cs = chunks(shorten(pcm, speech(pcm)), len(pcm)); lang = lang or self.listen(pcm, cs); res = list(self.pool.map(lambda c: self.read(pcm, *c), cs))
+    def speakers(self, pcm, words):
+        """Adds 'Speaker 1', 'Speaker 2'... to every word."""
+        if self.voices is None: self.voices = Voices(f'{MODEL}/speaker.onnx', self.pool, self.cores)
+        for w, k in zip(words, self.voices.label(pcm, self.parts, words)): w.append(f'Speaker {k}')
+
+    def words(self, pcm, lang=None, hint=None):
+        """lang = chosen by the user, otherwise it is heard; hint = the language the feed names. Returns (words, language or None)."""
+        self.parts = speech(pcm); cs = chunks(shorten(pcm, self.parts), len(pcm)); res = list(self.pool.map(lambda c: self.read(pcm, *c), cs))
         said = lambda w: ' '.join(x[2] for x in w)
         # A piece in another alphabet than the rest is nearly always a wrong guess of the language: read it again together with its neighbour.
         kinds = [script(said(w)) for w in res]; count = collections.Counter(k for k in kinds if k); main = None
@@ -147,12 +163,13 @@ class Engine:
                     if inside and script(said(w)) == main and script(said(inside)) == main: res[i] = inside; break
         # Within the Latin alphabet the model sometimes slides into English. Such pieces are read again with the language fixed.
         guess = [language(said(w)) for w in res]
-        if lang in ('en', 'es', 'de', 'fr'):
-            todo = [i for i, g in enumerate(guess) if res[i] and g != lang and (g or (lang != 'en' and foreign(said(res[i]), lang)))]
-            if todo: self.forced(pcm, *cs[todo[0]], lang) # loads the model once, before the threads use it
-            for i, w in zip(todo, self.pool.map(lambda i: self.forced(pcm, *cs[i], lang), todo)):
+        lang, each = (lang, [lang] * len(cs)) if lang else self.listen(pcm, cs, hint, guess)
+        todo = [i for i, g in enumerate(guess) if each[i] in ('en', 'es', 'de', 'fr') and res[i] and g != each[i] and (g or (each[i] != 'en' and foreign(said(res[i]), each[i])))]
+        if todo:
+            first = {i: self.forced(pcm, *cs[i], l) for l, i in {each[i]: i for i in todo}.items()} # loads each model once, before the threads use it
+            for i, w in zip(todo, self.pool.map(lambda i: first[i] if i in first else self.forced(pcm, *cs[i], each[i]), todo)):
                 if len(w) >= 0.4 * len(res[i]): res[i] = w
-        if lang and lang != 'en' and main in (None, 'latin'):
-            todo = [i for i, w in enumerate(res) if w and foreign(said(w), lang)]
-            for i, w in zip(todo, self.pool.map(lambda i: self.reread(pcm, *cs[i], res[i], lang), todo)): res[i] = w
+        if main in (None, 'latin'):
+            todo = [i for i, w in enumerate(res) if w and each[i] not in (None, 'en') and foreign(said(w), each[i])]
+            for i, w in zip(todo, self.pool.map(lambda i: self.reread(pcm, *cs[i], res[i], each[i]), todo)): res[i] = w
         return [x for w in res for x in w], lang

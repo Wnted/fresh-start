@@ -1,5 +1,5 @@
 // Builds actor-ats-jobs/src/index-<ats>.json.br (compressed because Apify takes at most 3 MB of source files): living boards with company name, job count, title words and location words, used to read the most promising boards first.
-// Usage: node build_index.mjs greenhouse|ashby|workable|recruitee|personio|pinpoint [seconds]   Candidates: $TMPDIR/cc (tools/slugs.py). Starts from the saved index: boards refreshed longest ago and unknown ones come first.
+// Usage: node build_index.mjs greenhouse|ashby|workable|recruitee|personio|pinpoint|teamtailor|bamboohr [seconds]   Candidates: $TMPDIR/cc (tools/slugs.py). Starts from the saved index: boards refreshed longest ago and unknown ones come first.
 // Greenhouse answers 429 above ~3 reads/s: keep the pace, do not work around it.
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -23,7 +23,7 @@ const have = new Set([...idx.keys()].map((s) => s.toLowerCase()));
 const q = [...[...cand].filter(([s]) => !have.has(s.toLowerCase()) && !dead.has(s)).sort((a, b) => b[1] - a[1]).map(([s]) => s), ...[...idx].filter(([, v]) => v[2] < today).sort((a, b) => a[1][2] - b[1][2]).map(([s]) => s)];
 console.log(ats, 'known', idx.size, 'to do', q.length);
 const url = { greenhouse: (s) => `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(s)}/jobs`, ashby: (s) => `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(s)}` }[ats];
-const GAP = { greenhouse: 400, ashby: 0, recruitee: 250, workable: 2500, personio: 400, pinpoint: 300 }[ats]; const stat = {}; let next = Date.now(); let pause = 0; let saved = Date.now();
+const GAP = { greenhouse: 400, ashby: 0, recruitee: 250, workable: 2500, personio: 400, pinpoint: 300, teamtailor: 250, bamboohr: 200 }[ats]; const stat = {}; let next = Date.now(); let pause = 0; let saved = Date.now();
 const top = (a, n) => { const m = new Map(); for (const w of a) m.set(w, (m.get(w) ?? 0) + 1); return [...m].sort((x, y) => y[1] - x[1]).slice(0, n).map(([w]) => w); };
 function save() {
     const ids = new Map(); const id = (w) => { if (!ids.has(w)) ids.set(w, ids.size); return ids.get(w); };
@@ -39,10 +39,14 @@ await Promise.all(Array.from({ length: 8 }, async () => { while (q.length && Dat
     try {
         if (!url) { // the other systems: use the product's own reader
             let code = 0;
-            const jobs = await READ[ats](s, async (u, asText) => { const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; CareerSiteJobs/1.0)' }, signal: AbortSignal.timeout(20000) }); code = r.status; if (r.ok) return asText ? r.text() : r.json(); await r.body?.cancel(); return null; });
+            // Teamtailor companies can ask not to be shown in search (Content-Signal in robots.txt): leave them out.
+            if (ats === 'teamtailor' && /search=no/i.test(await (await fetch(`https://${s}.teamtailor.com/robots.txt`, { signal: AbortSignal.timeout(20000) })).text())) { stat.optout = (stat.optout ?? 0) + 1; idx.delete(s); dead.add(s); continue; }
+            const jobs = await READ[ats](s, async (u, asText) => { const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; CareerSiteJobs/1.0)' }, signal: AbortSignal.timeout(20000) }); code = r.status; if (new URL(r.url).hostname === 'www.bamboohr.com') { await r.body?.cancel(); return null; } if (r.ok) return asText ? r.text() : r.json(); await r.body?.cancel(); return null; });
             stat[code] = (stat[code] ?? 0) + 1;
             if (code === 429 || code >= 500) { q.push(s); pause = Date.now() + 8000; } else if (!jobs?.length) { idx.delete(s); dead.add(s); } else {
-                idx.set(s, [jobs[0].company, jobs.length, today, top(jobs.flatMap((x) => [...new Set(words(x.title))]), 60), top(jobs.flatMap((x) => [...new Set(words(x.location))]), 25)]);
+                let name = jobs[0].company;
+                if (ats === 'bamboohr') { if (idx.get(s)?.[0]) name = idx.get(s)[0]; else { const c = await fetch(`https://${s}.bamboohr.com/careers/company-info`, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; CareerSiteJobs/1.0)' }, signal: AbortSignal.timeout(20000) }); if (c.ok) name = (await c.json()).result?.name?.trim() || name; else await c.body?.cancel(); } }
+                idx.set(s, [name, jobs.length, today, top(jobs.flatMap((x) => [...new Set(words(x.title))]), 60), top(jobs.flatMap((x) => [...new Set(words(x.location))]), 25)]);
             }
             if (Date.now() - saved > 60000) { saved = Date.now(); save(); }
             continue;

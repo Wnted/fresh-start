@@ -7,8 +7,16 @@ Made for newsletters and media monitoring, show notes, SEO pages, subtitles, res
 ## What you get
 One row per episode or file: `podcast`, `title`, `publishedAt`, `language`, the full `text` in paragraphs, `wordCount`, `durationSeconds`, `segments` with start and end times, and, if you want them, `srt` and `vtt` subtitles.
 
+## Who says what
+Turn on **Tell speakers apart** and the text, segments and subtitles say who is talking:
+
+> **Speaker 4:** And joining me to talk about all of this is indicator host Waylon Wong. Hi, Waylon.
+> **Speaker 5:** Is it like thumb on the nose?
+
+In our test with the first 10 minutes of 8 talk recordings that were not used for tuning (VoxConverse, 2 to 14 speakers), 4.6% of the speech went to the wrong speaker. It works best with 2 to 5 clear voices. In large groups similar voices can be joined, and people talking at the same time get one label.
+
 ## Price
-**$0.004 per started minute of audio.** That is about $0.24 for one hour.
+**$0.005 per started minute of audio.** That is $0.30 for one hour. Telling speakers apart adds $0.002 per minute ($0.12 for one hour), only when you turn it on.
 
 - Files that cannot be read or have no speech are free.
 - Set a maximum cost per run and the run stops there. The last file is then transcribed up to your limit and marked `complete: false`.
@@ -27,18 +35,18 @@ English, Spanish, German, French, Italian, Portuguese, Dutch, Polish, Ukrainian,
 Other languages, such as Chinese, Japanese, Arabic or Hindi, do not work.
 
 ## Good to know
-- One language per file works best. In a file with several languages, short passages can be written in the wrong one.
+- English advertisements around an episode in another language are recognised as such. In other files with several languages, short passages can be written in the wrong one.
 - If a transcript slides into another language, choose English, Spanish, German or French under **Language**.
 - Accuracy differs by language. Expect more mistakes in smaller languages such as Danish and Swedish: try a short file first.
-- Speakers are not told apart, and song lyrics are not reliable.
+- Song lyrics are not reliable.
 - Names and rare words can be misspelled, as with every speech recognition.
 - For repaired passages in Spanish, German and French the word times are estimated, so subtitles can be off by a few seconds there.
-- One hour of audio takes about 5 minutes with 4 GB of memory. 8 GB is about twice as fast.
+- One hour of audio takes about 5 to 15 minutes with 4 GB of memory, longer when many passages need repair. 8 GB is about twice as fast.
 - Files need a direct link (mp3, m4a, wav, ogg, flac, mp4, mov, webm and more). Links to web pages such as YouTube, Instagram or Spotify do not work.
 - Only use audio that you may transcribe. The rights to an episode stay with its makers.
 
 ## Speech models
-NVIDIA Parakeet TDT 0.6B v3 and Canary 180M Flash (both CC-BY-4.0), run with sherpa-onnx. The audio is processed inside your run and not sent to another AI service.
+NVIDIA Parakeet TDT 0.6B v3 and Canary 180M Flash (both CC-BY-4.0), and 3D-Speaker CAM++ (Apache-2.0) for the voices, run with sherpa-onnx. The audio is processed inside your run and not sent to another AI service.
 
 ## Problems or wishes
 Open an issue on the **Issues** tab.

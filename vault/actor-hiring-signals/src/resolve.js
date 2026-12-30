@@ -1,4 +1,4 @@
-import { BOARDS, findBoard, careerLinks } from './boards.js';
+import { BOARDS, findBoard, careerLinks, ownTeamtailor } from './boards.js';
 
 export function parseInput(text) {
     const s = String(text).trim();
@@ -30,38 +30,83 @@ export async function ownBoard(host, get, sameName = false) {
     return onSite || (sameName && (j.company_name ?? '').toLowerCase().replace(/[^a-z0-9]/g, '') === name) ? { ats: 'greenhouse', slug: name, eu: false } : null;
 }
 
+/** Boards named like the website, for companies whose site hides or blocks the link. Proof needed: the board's own text links to this
+ *  website, or the website mentions that job system (named). Without proof the first one goes to maybe(), to show and not to charge. */
+export async function namedBoard(host, get, { hosts = [host], named = new Set(), maybe = () => {} } = {}) {
+    const name = label(host); if (!/^[\w-]{3,}$/.test(name)) return null;
+    const proof = new RegExp(`[/@.](?:${[...new Set(hosts)].map((h) => h.replace(/[.]/g, '\\.')).join('|')})(?![\\w-]|\\.\\w)`, 'i');
+    const says = (x) => proof.test(typeof x === 'string' ? x : JSON.stringify(x ?? ''));
+    const ask = async (...a) => { try { return await get(...a); } catch { return null; } };
+    const some = async (rows, text) => { for (const j of rows) if (says(await text(j))) return true; return false; };
+    const gh = `https://boards-api.greenhouse.io/v1/boards/${name}`;
+    // Each gives null when there is no such board (or it is empty), else whether its text proves the owner.
+    const SYSTEMS = {
+        greenhouse: async () => { const l = (await ask(`${gh}/jobs`))?.jobs ?? []; return l.length ? says(l[0].absolute_url) || says((await ask(gh))?.content) || some(l.slice(0, 3), async (j) => (await ask(`${gh}/jobs/${j.id}`))?.content) : null; },
+        ashby: async () => { const l = (await ask(`https://api.ashbyhq.com/posting-api/job-board/${name}`))?.jobs ?? []; return l.length ? l.slice(0, 20).some((j) => says(j.descriptionHtml)) : null; },
+        lever: async () => { const l = await ask(`https://api.lever.co/v0/postings/${name}?mode=json&limit=5`); return Array.isArray(l) && l.length ? l.some((j) => says([j.description, j.additional, j.lists])) : null; },
+        ...(name.includes('_') ? {} : {
+            personio: async () => { const x = await ask(`https://${name}.jobs.personio.de/xml`, null, true); return x?.includes('<position>') ? says(x) : null; },
+            recruitee: async () => { const l = (await ask(`https://${name}.recruitee.com/api/offers/`))?.offers ?? []; return l.length ? l.slice(0, 20).some((j) => says([j.description, j.requirements, j.careers_url])) : null; },
+            // robots.txt first, as in readBoard: some of these sites ask automated readers to stay away.
+            teamtailor: async () => {
+                const t = `https://${name}.teamtailor.com`; const rules = await ask(`${t}/robots.txt`, null, true);
+                const x = rules && !/search=no/i.test(rules) ? await ask(`${t}/jobs.rss?per_page=20`, null, true) : null;
+                return x?.includes('<item>') ? says(x.slice(x.indexOf('<item>'))) : null;
+            },
+        }),
+    };
+    let first = null;
+    for (const [ats, look] of Object.entries(SYSTEMS)) {
+        const p = await look(); if (p === null) continue;
+        const b = { ats, slug: name, eu: false };
+        if (p || named.has(ats)) return b;
+        first ??= b;
+    }
+    if (first) maybe(first);
+    return null;
+}
+
 /** Finds the job board of a company. get(url) returns JSON, page(url) returns {url,html}; both null when missing. */
 export async function resolve(x, page, get) {
     if (x.board) return { board: x.board };
     const r = await linked(x, page);
     const b = r.board; const sister = b?.ats === 'greenhouse' && b.slug.toLowerCase() !== label(x.host) && b.slug.toLowerCase().startsWith(label(x.host));
     if (b && !sister) return r;
-    const own = await ownBoard(x.host, get, sister);
-    return own ? { board: own } : r;
+    let same = null;
+    const own = await ownBoard(x.host, get, sister) ?? (b ? null : await namedBoard(x.host, get, { ...r, maybe: (m) => { same = m; } }));
+    return own ? { board: own } : { ...r, same };
 }
 async function linked(x, page) {
-    const tried = new Set(); let reached = false; let other = null; const hosts = [x.host];
+    const tried = new Set(); let reached = false; let other = null; const hosts = [x.host]; const named = new Set();
     const ok = (b) => fits(b, hosts);
     const check = (b) => { if (b && !ok(b)) { other ??= b; return null; } return b; };
+    // Only on the company's own domain, not on a site it links to.
+    const own = (p) => { const b = ownTeamtailor(p.url, p.html); return b && hosts.some((h) => b.slug === h || b.slug.endsWith(`.${h}`)) ? b : null; };
     const look = async (u) => {
-        if (tried.has(u) || tried.size >= 9) return null;
+        if (tried.has(u) || tried.size >= 13) return null;
         tried.add(u);
         const direct = check(findBoard(u)); if (direct) return { board: direct };
         const p = await page(u); if (!p) return null;
         reached = true;
+        for (const [m] of p.html.matchAll(/personio|recruitee|teamtailor|greenhouse(?=\.io)|ashby(?=hq)|lever(?=\.co\b)/gi)) named.add(m.toLowerCase());
         if (u === x.url) hosts.push(new URL(p.url).hostname.replace(/^www\./, '')); // renamed company: the homepage redirects
-        const board = check(findBoard(p.url)) ?? check(findBoard(p.html, ok));
+        const board = check(findBoard(p.url)) ?? own(p) ?? check(findBoard(p.html, ok));
         return { board, page: p };
     };
     const first = await look(x.url); if (first?.board) return first;
     const root = `https://${x.host}`;
     const level1 = first?.page ? careerLinks(first.page.html, first.page.url).slice(0, 3) : [];
     const level2 = [];
-    for (const u of [...level1, `${root}/careers`, `${root}/jobs`, `https://careers.${x.host}`]) {
+    for (const u of level1) {
         const r = await look(u); if (r?.board) return r;
         if (r?.page) level2.push(...careerLinks(r.page.html, r.page.url));
     }
+    // Usual addresses, asked side by side: dead websites would take minutes one after another.
+    for (const r of await Promise.all([`${root}/careers`, `${root}/jobs`, `${root}/karriere`, `https://karriere.${x.host}`, `https://careers.${x.host}`, `https://career.${x.host}`, `https://jobs.${x.host}`].map(look))) {
+        if (r?.board) return r;
+        if (r?.page) level2.push(...careerLinks(r.page.html, r.page.url));
+    }
     for (const u of level2.slice(0, 4)) { const r = await look(u); if (r?.board) return r; }
-    return { board: null, reached, other };
+    return { board: null, reached, other, hosts, named };
 }
 export const readBoard = (b, get) => BOARDS[b.ats](b.slug, get, b.eu);

@@ -2,7 +2,7 @@
  "actorSpecification": 1,
  "name": "hiring-signals-company-monitor",
  "title": "Hiring Signals: Company Job Board Monitor & New Role Alerts",
- "description": "Paste company websites and get one row per company: open roles by team, new and closed roles since your last run, leadership hires and keyword matches. Reads the public Greenhouse, Lever, Ashby, Workable, Recruitee and Workday job boards.",
+ "description": "Paste company websites and get one row per company: open roles by team, new and closed roles since your last run, leadership hires and keyword matches. Reads the public Greenhouse, Lever, Ashby, Workable, Recruitee, Personio, Teamtailor, BambooHR, Pinpoint and Workday job boards.",
  "version": "1.0",
  "buildTag": "latest",
  "input": "./input_schema.json",

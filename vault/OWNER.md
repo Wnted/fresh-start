@@ -15,8 +15,8 @@ Optional: a logo per product (*Publishing* → *Display information*). Never put
 Actor → *Publishing* → *Monetization* → *Pay per event*. Add these events, **remove** `apify-default-dataset-item` (otherwise buyers pay twice), keep `apify-actor-start` at its default. Then publish.
 | Folder | Events (first one = primary) |
 |---|---|
-| `actor-ats-jobs` | `job` **$0.002**; `companies-searched` **$0.001** |
-| `actor-hiring-signals` | `company-report` **$0.01**; `company-unchanged` **$0.002** |
+| `actor-ats-jobs` | `job` **$0.002**; `companies-searched` **$0.001** (also set memory to 1024 MB) |
+| `actor-hiring-signals` | `company-report` **$0.01**; `company-unchanged` **$0.002** (also set memory to 1024 MB) |
 | `actor-carrier-signals` | `lead` **$0.01** |
 | `actor-carrier-check` | `carrier-check` **$0.005**; `carrier-unchanged` **$0.001** |
-| `actor-transcribe` | `audio-minute` **$0.004** (also set memory to 4096 MB) |
+| `actor-transcribe` | `audio-minute` **$0.005**; `speaker-minute` **$0.002** (also set memory to 4096 MB) |

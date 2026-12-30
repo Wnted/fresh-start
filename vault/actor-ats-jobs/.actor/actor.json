@@ -2,7 +2,7 @@
  "actorSpecification": 1,
  "name": "career-site-jobs-search",
  "title": "Career Site Jobs Search: Greenhouse, Ashby, Workable & more",
- "description": "Search jobs by title and location across thousands of company career sites. Read live from Greenhouse, Ashby, Workable, Personio, Recruitee, Pinpoint and Lever job boards, with salary, description and apply link. Only-new mode for alerts. $2 per 1,000 jobs.",
+ "description": "Search jobs by title and location across thousands of company career sites. Read live from Greenhouse, Ashby, Workable, Personio, Recruitee, BambooHR, Teamtailor and other job boards, with salary, description and apply link. Only-new mode for alerts. $2 per 1,000 jobs.",
  "version": "1.0",
  "buildTag": "latest",
  "input": "./input_schema.json",
@@ -154,7 +154,7 @@
        "string",
        "null"
       ],
-      "description": "Job board system: greenhouse, ashby, workable, personio, recruitee, pinpoint or lever."
+      "description": "Job board system: greenhouse, ashby, workable, personio, recruitee, teamtailor, bamboohr, pinpoint or lever."
      },
      "retrievedAt": {
       "type": [

@@ -1,4 +1,4 @@
-// Public job board feeds of Greenhouse, Ashby, Lever, Recruitee, Workable, Personio and Pinpoint -> one common job shape. A reader returns null when the board does not exist.
+// Public job board feeds of Greenhouse, Ashby, Lever, Recruitee, Workable, Personio, Teamtailor, BambooHR and Pinpoint -> one common job shape. A reader returns null when the board does not exist.
 const enc = encodeURIComponent;
 const day = (x) => { const d = new Date(x ?? NaN); return Number.isNaN(+d) ? null : d.toISOString().slice(0, 10); };
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', bull: '•', hellip: '…', pound: '£', euro: '€' };
@@ -11,10 +11,18 @@ export const unescape = (s) => String(s ?? '').replace(/&(#x?[\da-f]+|\w+);/gi, 
 export const text = (html) => unescape(String(html ?? '').replace(/<li[^>]*>/gi, '\n- ').replace(/<(br|\/p|\/div|\/h\d|\/ul|\/ol|\/tr)[^>]*>/gi, '\n').replace(/<[^>]+>/g, '')).replace(/[ \t\u00a0]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
 const CUR = { $: 'USD', '£': 'GBP', '€': 'EUR' };
+/** Hourly pay such as "$25.50 - $30 per hour". */
+function hourlyIn(t) {
+    const m = /(US|CA|C|A|AU)?([$£€])\s?(\d{1,3}(?:\.\d{1,2})?)(?:\s*(?:-|–|—|to|and)\s*(?:US|CA|C|A|AU)?[$£€]?\s?(\d{1,3}(?:\.\d{1,2})?))?\s*(USD|CAD|AUD|GBP|EUR)?\s*(?:\/|per|an)\s?(?:hour|hr)\b/i.exec(t);
+    if (!m) return null;
+    const min = Number(m[3]); const max = m[4] ? Number(m[4]) : min; const pre = (m[1] ?? '').toUpperCase();
+    if (min < 7 || max < min || max > min * 5 || max > 500) return null;
+    return { salaryMin: min, salaryMax: max, salaryCurrency: m[5]?.toUpperCase() ?? (m[2] === '$' && /^CA?$/.test(pre) ? 'CAD' : m[2] === '$' && /^AU?$/.test(pre) ? 'AUD' : CUR[m[2]]), salaryPeriod: 'hour' };
+}
 /** Yearly salary range written in a text, for example "$120,000 - $150,000 USD". Null when there is none or it is not clear. */
 export function salaryIn(t) {
     const m = /(?:(US|CA|C|A|AU)?([$£€]))\s?(\d{2,3}(?:,\d{3})|\d{2,3}(?=\s?k))(?:\.\d\d)?\s?(k)?\s*(?:USD|CAD|AUD|GBP|EUR)?\s*(?:-|–|—|to|and)\s*(?:US|CA|C|A|AU)?[$£€]?\s?(\d{2,3}(?:,\d{3})|\d{2,3}(?=\s?k))(?:\.\d\d)?\s?(k)?\s*(USD|CAD|AUD|NZD|SGD|GBP|EUR)?/i.exec(t);
-    if (!m) return null;
+    if (!m) return hourlyIn(t);
     const n = (x, k) => Number(x.replace(/,/g, '')) * (k ? 1000 : 1);
     const min = n(m[3], m[4]); const max = n(m[5], m[6]);
     if (min < 15000 || max < min || max > min * 5) return null;
@@ -101,6 +109,9 @@ export const READ = {
     personio: async (slug, get) => {
         const x = await get(`https://${slug}.jobs.personio.de/xml`, true);
         if (!x?.includes('<workzag-jobs')) return null;
+        const describe = (p) => [...p.matchAll(/<jobDescription>([\s\S]*?)<\/jobDescription>/g)].map((m) => `${unescape(/<name>([\s\S]*?)<\/name>/.exec(m[1])?.[1] ?? '').replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, '').trim()}\n${text(/<!\[CDATA\[([\s\S]*?)\]\]>/.exec(m[1].replace(/<name>[\s\S]*?<\/name>/, ''))?.[1])}`.trim()).filter(Boolean).join('\n\n');
+        // The normal feed leaves out the text of jobs written in another language than the site's own. The English feed has most of them.
+        let en; const english = () => (en ??= get(`https://${slug}.jobs.personio.de/xml?language=en`, true).then((t) => new Map([...(t ?? '').matchAll(/<position>([\s\S]*?)<\/position>/g)].map(([, p]) => [/<id>(\d+)<\/id>/.exec(p)?.[1], describe(p)])), () => new Map()));
         return [...x.matchAll(/<position>([\s\S]*?)<\/position>/g)].map(([, p]) => {
             const body = p.replace(/<(jobDescriptions|jobDescriptionCombined)>[\s\S]*?<\/\1>/g, '');
             const tag = (t, from = body) => unescape(new RegExp(`<${t}>(?:\\s*<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>\\s*)?</${t}>`).exec(from)?.[1] ?? '').trim() || null;
@@ -112,9 +123,48 @@ export const READ = {
                 id: `personio:${id}`, title, company: tag('subcompany') ?? nice(slug), location, workplaceType: w, remote: w === 'Remote', department: tag('department'),
                 employmentType: { intern: 'Internship', trainee: 'Trainee', freelance: 'Contract', temporary: 'Temporary' }[type] ?? { 'full-time': 'Full-time', 'part-time': 'Part-time', 'full-or-part-time': 'Full-time or part-time' }[time] ?? null,
                 postedAt: day(tag('createdAt')), url, applyUrl: url,
-                more: () => { const d = [...p.matchAll(/<jobDescription>([\s\S]*?)<\/jobDescription>/g)].map((m) => `${tag('name', m[1]) ?? ''}\n${text(/<!\[CDATA\[([\s\S]*?)\]\]>/.exec(m[1])?.[1])}`.trim()).join('\n\n'); return { ...NO, ...salaryIn(d), description: d }; },
+                ...(p.includes('<jobDescription>') ? { more: () => { const d = describe(p); return { ...NO, ...salaryIn(d), description: d }; } }
+                    : { late: true, more: async () => { const d = (await english()).get(id) ?? ''; return { ...NO, ...salaryIn(d), description: d }; } }),
             };
         });
+    },
+    teamtailor: async (slug, get) => {
+        const items = [];  let name = null;
+        for (let o = 0; o < 3000; o += 200) {
+            const x = await get(`https://${slug}.teamtailor.com/jobs.rss?per_page=200&offset=${o}`, true);
+            if (!x?.includes('<rss')) return null;
+            name ??= unescape(/<channel>\s*<title>([\s\S]*?)<\/title>/.exec(x)?.[1] ?? '').trim();
+            const p = [...x.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => m[1]); items.push(...p);
+            if (p.length < 200) break;
+        }
+        return items.map((p) => {
+            const tag = (t, from = p) => unescape(new RegExp(`<${t}>(?:\\s*<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>\\s*)?</${t}>`).exec(from)?.[1] ?? '').trim() || null;
+            const url = tag('link'); const w = { fully: 'Remote', hybrid: 'Hybrid', onsite: 'On-site', temporary: 'Hybrid' }[tag('remoteStatus')] ?? null;
+            return {
+                id: `teamtailor:${tag('guid')}`, title: tag('title'), company: name || nice(slug), workplaceType: w, remote: w === 'Remote',
+                location: [...new Set([...p.matchAll(/<tt:location>([\s\S]*?)<\/tt:location>/g)].map((m) => spot(tag('tt:city', m[1]) ?? tag('tt:name', m[1]), tag('tt:country', m[1]))))].filter(Boolean).join('; ') || null,
+                department: tag('tt:department'), employmentType: null, postedAt: day(tag('pubDate')), url, applyUrl: url,
+                more: () => { const d = text(tag('description')); return { ...NO, ...salaryIn(d), description: d }; },
+            };
+        });
+    },
+    // The list has no date, pay or description: more() reads the job's own page, so it is only called for jobs that fit.
+    bamboohr: async (slug, get) => {
+        const r = await get(`https://${slug}.bamboohr.com/careers/list`);
+        return Array.isArray(r?.result) ? r.result.map((j) => {
+            const w = { 0: 'On-site', 1: 'Remote', 2: 'Hybrid' }[j.locationType] ?? null; const a = j.atsLocation; const url = `https://${slug}.bamboohr.com/careers/${j.id}`;
+            const location = spot(j.location?.city || a?.city, j.location?.state || a?.state || a?.province, a?.country);
+            return {
+                id: `bamboohr:${slug}/${j.id}`, title: j.jobOpeningName?.trim(), company: nice(slug), location, workplaceType: w, remote: w === 'Remote',
+                department: j.departmentLabel || null, employmentType: kind(j.employmentStatusLabel), postedAt: null, late: true, url, applyUrl: url,
+                more: async () => {
+                    const d = (await get(`${url}/detail`))?.result?.jobOpening;
+                    if (!d) throw new Error('the job is gone');
+                    const t = text(d.description);
+                    return { ...NO, ...(salaryIn(d.compensation ?? '') ?? salaryIn(t)), postedAt: day(d.datePosted), location: spot(location, d.location?.addressCountry), description: t };
+                },
+            };
+        }) : null;
     },
     pinpoint: async (slug, get) => {
         const r = await get(`https://${slug}.pinpointhq.com/postings.json`);
@@ -137,7 +187,7 @@ export function parseCompany(s, known) {
     if (v) return [{ ats: 'lever', slug: v[2], eu: !!v[1] }];
     const a = /(?:jobs\.ashbyhq\.com|posting-api\/job-board)\/([^/?#\s]+)/i.exec(t);
     if (a) { let x = a[1]; try { x = decodeURIComponent(x); } catch { /* keep */ } return [{ ats: 'ashby', slug: x }]; }
-    const h = /([\w-]+)\.(recruitee\.com|jobs\.personio\.(?:de|com)|pinpointhq\.com)/i.exec(t);
+    const h = /([\w-]+)\.(recruitee\.com|bamboohr\.com|teamtailor\.com|jobs\.personio\.(?:de|com)|pinpointhq\.com)/i.exec(t);
     if (h) return [{ ats: h[2].split('.').at(-2).replace('hq', ''), slug: h[1].toLowerCase() }];
     const o = /apply\.workable\.com\/(?:api\/v1\/widget\/accounts\/)?(?!j\/)([\w-]+)/i.exec(t);
     if (o) return [{ ats: 'workable', slug: o[1].toLowerCase() }];

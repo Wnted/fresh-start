@@ -3,6 +3,15 @@ const enc = encodeURIComponent;
 const iso = (x) => { const d = new Date(typeof x === 'string' ? x.replace(' UTC', 'Z').replace(/^(\S+) (\S+Z)$/, '$1T$2') : x); return x == null || Number.isNaN(+d) ? null : d.toISOString().slice(0, 10); };
 const job = (id, title, department, location, url, posted) => ({ id: String(id), title: (title ?? '').trim(), department: department || null, location: location || null, url: url || null, postedAt: iso(posted) });
 
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const unescape = (t) => t.replace(/&(#x?[\da-f]+|\w+);/gi, (m, e) => {
+    if (e[0] !== '#') return ENT[e.toLowerCase()] ?? m;
+    const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+    return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m;
+});
+const tag = (xml, t) => unescape(new RegExp(`<${t}>(?:\\s*<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>\\s*)?</${t}>`).exec(xml)?.[1] ?? '').trim() || null;
+const join = (a, by = ', ') => [...new Set(a.map((x) => x?.trim()).filter(Boolean))].join(by) || null;
+
 /** "Posted 6 Days Ago" -> date. "30+" has no exact date. */
 export function workdayDate(s, now = Date.now()) {
     const m = /today/i.test(s) ? 0 : /yesterday/i.test(s) ? 1 : Number(/(\d+) days? ago/i.exec(s)?.[1] ?? NaN);
@@ -54,17 +63,60 @@ export const BOARDS = {
         const r = await get(`https://apply.workable.com/api/v1/widget/accounts/${enc(s)}`);
         return r?.jobs ? r.jobs.map((j) => job(j.shortcode, j.title, j.department, [j.city, j.country].filter(Boolean).join(', '), j.url, j.published_on)) : null;
     },
+    personio: async (s, get) => {
+        const x = await get(`https://${s}.jobs.personio.de/xml`, null, true);
+        if (!x?.includes('<workzag-jobs')) return null;
+        return [...x.matchAll(/<position>([\s\S]*?)<\/position>/g)].map(([, p]) => {
+            const b = p.replace(/<(jobDescriptions|jobDescriptionCombined)>[\s\S]*?<\/\1>/g, '');
+            return job(tag(b, 'id'), tag(b, 'name'), tag(b, 'department'), join([...b.matchAll(/<office>([^<]*)<\/office>/g)].map((m) => unescape(m[1])), '; '), `https://${s}.jobs.personio.de/job/${tag(b, 'id')}`, tag(b, 'createdAt'));
+        });
+    },
+    // slug = name on teamtailor.com, or the company's own career site address (with a dot).
+    teamtailor: async (s, get) => {
+        const base = `https://${s.includes('.') ? s : `${s}.teamtailor.com`}`;
+        if (/search=no/i.test(await get(`${base}/robots.txt`, null, true) ?? '')) throw Object.assign(new Error('This career site asks automated readers to stay away (robots.txt)'), { permanent: true });
+        const items = new Map();
+        for (let o = 0; ; o += 200) {
+            const x = await get(`${base}/jobs.rss?per_page=200&offset=${o}`, null, true);
+            if (!x?.includes('<rss')) { if (o) throw new Error('job board stopped answering halfway'); return null; }
+            const p = [...x.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => m[1]);
+            const before = items.size;
+            for (const i of p) items.set(tag(i, 'guid'), i);
+            if (p.length < 200 || items.size === before) break;
+        }
+        return [...items].map(([id, i]) => {
+            const b = i.replace(/<description>[\s\S]*?<\/description>/, '');
+            return job(id, tag(b, 'title'), tag(b, 'tt:department'), join([...b.matchAll(/<tt:location>([\s\S]*?)<\/tt:location>/g)].map((m) => join([tag(m[1], 'tt:city') ?? tag(m[1], 'tt:name'), tag(m[1], 'tt:country')])), '; '), tag(b, 'link'), tag(b, 'pubDate'));
+        });
+    },
+    // The list has no dates.
+    bamboohr: async (s, get) => {
+        const r = await get(`https://${s}.bamboohr.com/careers/list`);
+        return Array.isArray(r?.result) ? r.result.map((j) => job(j.id, j.jobOpeningName, j.departmentLabel, join([j.location?.city || j.atsLocation?.city, j.location?.state || j.atsLocation?.state || j.atsLocation?.province, j.atsLocation?.country]), `https://${s}.bamboohr.com/careers/${j.id}`, null)) : null;
+    },
+    // No dates here either.
+    pinpoint: async (s, get) => {
+        const r = await get(`https://${s}.pinpointhq.com/postings.json`);
+        return Array.isArray(r?.data) ? r.data.map((j) => job(j.id, j.title, j.job?.department?.name, join([j.location?.city || j.location?.name, j.location?.province]), j.url, null)) : null;
+    },
 };
 
+// Names are bounded and start at a word start: without that, long texts without spaces (images inside a page) take minutes.
 const PATTERNS = [
     ['greenhouse', /(?:job-boards|boards|boards-api)(?:\.eu)?\.greenhouse\.io\/(?:v1\/boards\/)?(?:embed\/job_(?:board|app)(?:\/js)?\?(?:[^"'\s]*?&(?:amp;)?)?for=)?([\w-]+)/gi],
     ['lever', /(?:jobs|api)\.(eu\.)?lever\.co\/(?:v0\/postings\/)?([\w.-]+)/gi],
     ['ashby', /(?:jobs\.ashbyhq\.com|api\.ashbyhq\.com\/posting-api\/job-board)\/([\w.%-]+)/gi],
-    ['recruitee', /([\w-]+)\.recruitee\.com/gi],
+    ['recruitee', /(?<![\w-])([\w-]{1,63})\.recruitee\.com/gi],
     ['workable', /apply\.workable\.com\/(?:api\/v1\/widget\/accounts\/)?([\w-]+)/gi],
+    ['personio', /(?<![\w-])([\w-]{1,63})\.jobs\.personio\.(?:de|com)/gi],
+    ['teamtailor', /(?<![\w-])([\w-]{1,63})\.teamtailor\.com/gi],
+    ['bamboohr', /(?<![\w-])([\w-]{1,63})\.bamboohr\.com/gi],
+    ['pinpoint', /(?<![\w-])([\w-]{1,63})\.pinpointhq\.com/gi],
 ];
-const WORKDAY = /([\w-]+)\.(wd\d+)\.myworkdayjobs\.com\/(?:wday\/cxs\/[\w-]+\/)?(?:[a-z]{2}-[a-z]{2}\/)?([\w-]+)|(wd\d+\.myworkdaysite\.com)\/(?:[a-z]{2}-[a-z]{2}\/)?recruiting\/([\w-]+)\/([\w-]+)/gi;
-const NOT_A_BOARD = new Set(['embed', 'api', 'www', 'js', 'v1', 'v0', 'static', 'assets', 'cdn', 'j', 'internal', 'favicon.ico', 'robots.txt', 'careers', 'jobs', 'support', 'docs', 'oneclick-ui']);
+/** Career site on the company's own address that runs on Teamtailor: the address itself is the board. */
+export const ownTeamtailor = (url, html) => (/teamtailor-cdn\.com/i.test(html) ? { ats: 'teamtailor', slug: new URL(url).hostname, eu: false } : null);
+const WORKDAY = /(?<![\w-])([\w-]{1,63})\.(wd\d+)\.myworkdayjobs\.com\/(?:wday\/cxs\/[\w-]+\/)?(?:[a-z]{2}-[a-z]{2}\/)?([\w-]+)|(wd\d+\.myworkdaysite\.com)\/(?:[a-z]{2}-[a-z]{2}\/)?recruiting\/([\w-]+)\/([\w-]+)/gi;
+const NOT_A_BOARD = new Set(['embed', 'api', 'www', 'js', 'v1', 'v0', 'static', 'assets', 'cdn', 'j', 'internal', 'favicon.ico', 'robots.txt', 'careers', 'jobs', 'support', 'docs', 'oneclick-ui', 'app', 'help', 'documentation', 'resources', 'images', 'partners', 'tt', 'career', 'integrations', 'developers', 'status']);
 
 /** The job board linked most often in a text, or null. Boards for which prefer() is true go first. */
 export function findBoard(text, prefer = () => false) {
@@ -96,6 +148,8 @@ export function findBoard(text, prefer = () => false) {
 export const boardUrl = ({ ats, slug, eu }) => {
     if (ats === 'workday') { const [h, t, s] = slug.split('/'); return `https://${h}/${/myworkdaysite/i.test(h) ? `recruiting/${t}/` : ''}${s}`; }
     if (ats === 'recruitee') return `https://${slug}.recruitee.com`;
+    const sub = { personio: 'jobs.personio.de', teamtailor: 'teamtailor.com', bamboohr: 'bamboohr.com', pinpoint: 'pinpointhq.com' }[ats];
+    if (sub) return `https://${slug.includes('.') ? slug : `${slug}.${sub}`}${ats === 'bamboohr' ? '/careers' : ''}`;
     return `https://${{ greenhouse: 'boards.greenhouse.io', lever: eu ? 'jobs.eu.lever.co' : 'jobs.lever.co', ashby: 'jobs.ashbyhq.com', workable: 'apply.workable.com' }[ats]}/${enc(slug)}`;
 };
 
@@ -103,7 +157,7 @@ export const boardUrl = ({ ats, slug, eu }) => {
 export function careerLinks(html, base) {
     const out = new Set();
     for (const [, href, text] of html.matchAll(/<a\b[^>]*?href=["']([^"']+)["'][^>]*>([\s\S]{0,200}?)<\/a>/gi)) {
-        if (!/career|jobs?\b|join-?us|hiring|vacatures|karriere|open-?(roles|positions)/i.test(`${href} ${text.replace(/<[^>]+>/g, ' ')}`)) continue;
+        if (!/career|jobs?\b|join[- ]?(us|our|the)|hiring|work[- ](with|for|at)[- ]|vacanc|vacature|karriere|stellen(angebote|markt)|offene[- ]stellen|recrutement|nous[- ]rejoindre|lavora[- ]con|empleo|trabaja|lediga|open[- ]?(roles|positions)/i.test(`${href} ${text.replace(/<[^>]+>/g, ' ')}`)) continue;
         try { const u = new URL(href, base); if (/^https?:$/.test(u.protocol)) { u.hash = ''; out.add(u.href); } } catch { /* bad link */ }
     }
     return [...out];

@@ -27,11 +27,13 @@ Made for sales teams, recruiters, agencies and investors who follow a list of ac
 The first run reports every company. After that you get only those with new or closed roles. Unchanged companies cost much less.
 
 ## Which companies work
-Companies that use **Greenhouse, Lever, Ashby, Workable, Recruitee or Workday**. The Actor finds the company's job board from its website and reads it through the public job board API.
+Companies that use **Greenhouse, Lever, Ashby, Workable, Recruitee, Personio, Teamtailor, BambooHR, Pinpoint or Workday**. The Actor finds the company's job board from its website and reads it through the public job board API.
 
-- Workday: sites with 2,000 or more open roles are not supported, and Workday sometimes refuses to answer. You then get an error for that company, free of charge. If the company's own site hides the link, paste it, for example `https://salesforce.wd12.myworkdayjobs.com/Slack`.
+- Workday: sites with 2,000 or more open roles are not supported, and many Workday sites refuse automated readers (in our tests most of them). You then get an error for that company, free of charge. If the company's own site hides the link, paste it, for example `https://salesforce.wd12.myworkdayjobs.com/Slack`.
+- BambooHR and Pinpoint give no posting dates: `postedLast30Days` is empty, and leadership hires are only signalled from the second run on.
+- Teamtailor career sites on the company's own address work too. Sites that ask automated readers to stay away in their robots.txt are skipped, free of charge.
 - Home-made career pages are not supported.
-- Some sites load their job links in a way that cannot be seen. Paste the job board link itself, for example `https://jobs.lever.co/palantir`.
+- Some sites hide or block their job links. Then a Greenhouse, Ashby, Lever, Personio, Recruitee or Teamtailor board with the company's name is used, but only if the board's own text links to the website or the website mentions that job system. A board with the right name but without such proof is only shown in `error`, free of charge. If nothing is found, paste the job board link itself, for example `https://jobs.lever.co/palantir`.
 - If a website only links a job board with a different name (a subsidiary, or a company that was renamed), you get its link in `error` instead of possibly wrong data. Paste that link if it is the right one.
 - Companies without a result are listed with `found: false` and the reason, **free of charge**.
 

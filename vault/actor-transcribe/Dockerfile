@@ -10,6 +10,7 @@ RUN cd /model && B=https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-t
  && W=https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base/resolve/main \
  && for f in encoder.int8.onnx decoder.int8.onnx; do curl -fsSL --retry 5 -o lid-$f $W/base-$f || exit 1; done \
  && curl -fsSL --retry 5 -o vad.onnx https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx \
+ && curl -fsSL --retry 5 -o speaker.onnx https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx \
  && sha256sum -c model.sha256 && chmod -R a+rX /model
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt

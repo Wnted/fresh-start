@@ -52,4 +52,26 @@ class T(unittest.TestCase):
     def test_language(self):
         self.assertEqual(text.language('Se trata de los reyes que por una vez fueron y para el papa'), 'es'); self.assertEqual(text.language('This is the memory that was from the school'), 'en')
         self.assertIsNone(text.language('Tesla Berlin')); w = text.spread('uno dos', 1, 3); self.assertEqual((w[0][0], w[-1][1]), (1, 3))
+    def test_speakers(self):
+        try: import numpy as np, speakers as S
+        except ImportError: self.skipTest('needs numpy')
+        r = np.random.default_rng(1); A, B, C = np.eye(3, 64) * 5; who = [0] * 20 + [1] * 15 + [0] * 5 + [2]
+        l = S.group([[A, B, C][k] + r.normal(0, .3, 64) for k in who]); self.assertEqual(l.max(), 1); self.assertEqual(len(set(l[:20])), 1); self.assertNotEqual(l[0], l[25]); self.assertEqual(l[0], l[37])
+        self.assertEqual(list(S.group([A])), [0]); self.assertEqual(S.group([A] * 6000).max(), 0)
+        self.assertEqual(S.windows([(0, 16000), (0, 40000)]), [(0, 16000), (0, 25600), (12800, 38400), (14400, 40000)])
+        w = [[k, k + .5, x] for k, x in enumerate('Hi there you all. Yes I do too. Fine.'.split())]; win = [(k * 16000, k * 16000 + 8000) for k in range(9)]
+        self.assertEqual(S.label(w, win, [5, 5, 2, 5, 2, 2, 2, 2, 5]), [1, 1, 1, 1, 2, 2, 2, 2, 1]); self.assertEqual(S.label(w[:1], win[:1], [7]), [1]); self.assertEqual(S.label([], win, [1]), [])
+    def test_speaker_text(self):
+        c = text.cues([[0, 1, 'Hello', 'Speaker 1'], [1, 2, 'there.', 'Speaker 1'], [2, 3, 'Hi.', 'Speaker 2'], [9, 10, 'So.', 'Speaker 2']])
+        self.assertEqual([(x['speaker'], x['text']) for x in c], [('Speaker 1', 'Hello there.'), ('Speaker 2', 'Hi.'), ('Speaker 2', 'So.')])
+        self.assertEqual(text.paragraphs(c), 'Speaker 1: Hello there.\n\nSpeaker 2: Hi.\n\nSo.'); self.assertIn('\nSpeaker 2: Hi.\n', text.srt(c)); self.assertIn('\nSo.\n', text.vtt(c)); self.assertNotIn('speaker', text.cues([[0, 1, 'a']])[0])
+    def test_two_languages(self):
+        try: from audio import Engine, RATE
+        except ImportError: self.skipTest('needs the packages')
+        from concurrent.futures import ThreadPoolExecutor
+        def run(langs, hint=None, guess=None):
+            e = Engine.__new__(Engine); e.pool = ThreadPoolExecutor(1); e.hear = lambda pcm, c: langs[c[0] // (10 * RATE)]; return e.listen(None, [(i * 10 * RATE, (i + 1) * 10 * RATE) for i in range(len(langs))], hint, guess)
+        self.assertEqual(run(['en'] * 9), ('en', ['en'] * 9)); self.assertEqual(run(['en'] * 9, 'es'), ('en', ['en'] * 9))
+        x = ['en'] * 8 + ['es'] * 4; self.assertEqual(run(x, 'es'), ('es', x)); self.assertEqual(run(x), ('en', x))
+        self.assertEqual(run(['es', 'gl', 'es', 'cy', 'es', 'es']), ('es', ['es'] * 6)); self.assertEqual(run([]), (None, [])); self.assertEqual(run(['es', 'en', 'cy', 'es', 'en', 'es'], None, [None, 'en', 'es', 'es', 'en', 'en'])[1], ['es', 'en', 'es', 'es', 'en', 'es'])
 unittest.main()

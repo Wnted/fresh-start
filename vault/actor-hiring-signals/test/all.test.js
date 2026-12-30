@@ -165,6 +165,8 @@ test('career site: new and closed jobs, only new pages are read, a failure is ne
     assert.deepEqual(l.map((j) => j.id), ['1000002', '1000003']); assert.deepEqual(asked.filter((u) => /job\//.test(u)), ['https://jobs.a.com/job/cook/1000003']);
     ids = [1000004]; broken = true; await assert.rejects(readCareerSite('jobs.a.com', raw, page), /down/); broken = false;
     ids = []; await assert.rejects(readCareerSite('jobs.a.com', raw, page), /lists no jobs/); ids = Array.from({ length: 401 }, (_, i) => 1000000 + i); await assert.rejects(readCareerSite('jobs.a.com', raw, page), /up to 400/);
+    const big = await readCareerSite('jobs.a.com', raw, page, undefined, 60000, null, 500); assert.equal(big.length, 401); assert.ok(big.read >= 398);
+    asked = []; const again = await readCareerSite('jobs.a.com', raw, page, undefined, 60000, null, 500); assert.deepEqual([again.length, again.read, asked.filter((u) => /job\//.test(u)).length], [401, 0, 0]);
 });
 test('career site: only under the company\'s own name', async () => {
     const { careerSite } = await import('../src/resolve.js'); const raw = (org) => async (u) => (/robots/.test(u) ? null : /sitemap/.test(u) ? { url: u, body: `<loc>https://${new URL(u).hostname}/job/cook/1000001</loc>` } : { url: u, body: LD({ title: 'Cook', hiringOrganization: org }) });
@@ -183,4 +185,35 @@ test('career site: an investor\'s list of other employers is left out; a slow si
     const pages = {}; const slow = async (u) => { if (/job\/cook/.test(u)) await new Promise((r) => setTimeout(r, 30)); return raw(() => 'Acme')(u); };
     await assert.rejects(readCareerSite('jobs.acme.com', slow, pages, '2026-12-30', 10), /2 of its 6 job pages are left/); assert.equal(Object.keys(pages).length, 4);
     assert.equal((await readCareerSite('jobs.acme.com', slow, pages, '2026-12-30', 10)).length, 6);
+});
+test('career site: names with umlauts; a found board keeps the visited sites', async () => {
+    const { careerSite } = await import('../src/resolve.js'); const ids = [1, 2, 3, 4, 5, 6];
+    const raw = (org) => async (u) => (/robots/.test(u) ? null : /sitemap/.test(u) ? { url: u, body: ids.map((i) => `<loc>https://jobs.tuv.com/job/cook/100000${i}</loc>`).join('') } : { url: u, body: LD({ title: 'Cook', hiringOrganization: org(u.slice(-1)) }) });
+    const c = { hosts: ['tuv.com'], visited: ['jobs.tuv.com'] };
+    assert.ok((await careerSite(c, raw((n) => `T\u00dcV Rheinland ${n} GmbH`))).board); assert.deepEqual(await careerSite(c, raw((n) => `Startup ${n}`)), {});
+    const r = await resolve({ text: 'acme.com', url: 'https://acme.com/', host: 'acme.com' }, async (u) => (u === 'https://acme.com/' ? { url: u, html: '<a href="https://acme.wd3.myworkdayjobs.com/acme">Jobs</a>' } : null), async () => null);
+    assert.deepEqual([r.board.ats, r.visited], ['workday', ['acme.com']]);
+});
+test('www. is tried only without a connection and only for the bare domain', async () => {
+    const { withWww } = await import('../src/basic.js'); const e = new TypeError('fetch failed');
+    assert.equal(withWww('https://ge.com/careers', e), 'https://www.ge.com/careers'); assert.equal(withWww('https://acme.co.uk/', e), 'https://www.acme.co.uk/');
+    for (const u of ['https://www.ge.com/', 'https://careers.ge.com/', 'https://jobs.acme.co.uk/']) assert.equal(withWww(u, e), null, u);
+    assert.equal(withWww('https://ge.com/', Object.assign(new Error('x'), { name: 'TimeoutError' })), null);
+});
+test('hosts that do not exist are not asked again, others are', async () => {
+    const { noHost } = await import('../src/basic.js'); const e = (code) => Object.assign(new TypeError('fetch failed'), { cause: { code } });
+    assert.deepEqual([noHost(e('ENOTFOUND'), 0), noHost(e('UND_ERR_CONNECT_TIMEOUT'), 0), noHost(e('UND_ERR_CONNECT_TIMEOUT'), 1), noHost(e('ECONNRESET'), 2), noHost(new Error('x'), 0)], [true, false, true, false, false]);
+});
+test('a board under the shorter name needs proof', async () => {
+    const { shorter } = await import('../src/resolve.js');
+    assert.deepEqual(['datadoghq', 'getharvest', 'cashapp', 'whatsapp', 'user', 'usertesting', 'acme', 'snapp'].map(shorter), ['datadog', 'harvest', 'cash', 'whats', null, 'rtesting', null, null]);
+    const run = (url) => resolve(parseInput('datadoghq.com'), async (u) => (u === 'https://datadoghq.com/' ? { url: u, html: 'greenhouse.io' } : null), async (u) => (/boards\/datadog\/jobs$/.test(u) ? { jobs: [{ id: 1, absolute_url: url }] } : null));
+    assert.equal((await run('https://careers.datadoghq.com/detail/1')).board?.slug, 'datadog');
+    const no = await run('https://other.com/1'); assert.equal(no.board ?? null, null); assert.equal(no.same, null);
+});
+test('a job board that is only linked on the about page', async () => {
+    const { aboutLinks } = await import('../src/basic.js');
+    assert.deepEqual(aboutLinks('<a href="./company">x</a><a href="/about-us/">x</a><a href="/company">x</a><a href="https://other.com/about">x</a><a href="/about/press">x</a>', 'https://acme.ai/'), ['https://acme.ai/company', 'https://acme.ai/about-us']);
+    const site = { 'https://acme.ai/': '<a href="/company">About</a>', 'https://acme.ai/company': '<a href="https://jobs.ashbyhq.com/acme/1">Jobs</a>' };
+    assert.deepEqual((await resolve(parseInput('acme.ai'), async (u) => (site[u] ? { url: u, html: site[u] } : null), async () => null)).board?.slug, 'acme');
 });

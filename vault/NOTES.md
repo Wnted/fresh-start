@@ -201,3 +201,85 @@ Last check 2026-12-30 02:27 chat: not published, no token.
 - Guards: name must fit (else free row with the link, e.g. mailchimp -> jobs.intuit.com); 3+ employers and none of them the company = left out (cherry.vc lists its portfolio's jobs); empty or unreadable = error, never "closed"; 150 s per site, then a free error and the next run goes on.
 - Known limits: SuccessFactors sites are slow (about 1 s per page) and renew dates (festo: all 148 "last 30 days"), some give no place or date (sick, ifm). dm.de -> dm-jobs.de is only shown (two-letter name). turnerconstruction.com (397 pages) was never seen to its end.
 - 28 unit tests, live paid runs: rows = charges, budget stop exact, known boards unchanged, mock publish of all five fine (before the last two guards).
+
+
+## 2026-12-30, chat of 08:37: product 4, websites that are not in the list
+- `find` in main.js: ownSite -> company list -> `searchSite` (homepage, career links, usual addresses; a linked board counts only if its name fits) -> `careerSite` -> free row with the reason. Careersite is left out of the job board filter.
+- Search mode of `readCareerSite` (last argument `{first, enough}`): part of a site is allowed, a free row says how many pages were read. Each site has its own pace ("lane"), so a busy one does not stop others. Early stop at twice the wanted jobs + 10: 3 jobs from turnerconstruction.com now need seconds (before: about 150 s).
+- SuccessFactors pages (also better in product 3): place, date, department from the "label: value" fields, else the city from the address; texts in several parts are joined. ifm, sick and turner have places now (before none); ifm has no dates.
+- Live paid runs: rows = charges (up to 207), budget stop exact, only-new run fine, normal search unchanged, mock publish and all input schemas fine. Not tested: a careersite run restarted halfway.
+- lidl.de has no readable data; mailchimp.com gives the hint to jobs.intuit.com.
+- `tools/live.sh`: case lines `name|ats-jobs|1|{input}`. First install in $TMPDIR/<product> (copy of the folder + npm i --omit=optional).
+
+## 2026-12-30, chat of 08:47
+- Product 4, restart of a career site run: tested with `tools/restart_jobs.sh` (kills at the first delivery). Old and new code both gave 30 rows = 30 charges, 0 duplicates. New: a site delivered before the restart is skipped by its id prefix instead of read again (precaution: an early stop could have chosen other jobs). 28 unit tests and mock publish of all five fine.
+- Product 3, `maxRolesPerSite` + `large-site-pages`: up to 600 s per site instead of 150 when raised. Charged after the report; remembered pages are free. Live paid: jobs.tuv.com 533 roles (74 s, $0.02; repeat 2 s, $0.01), Vestas 954 (107 s, $0.04), Comcast 582, Mastercard 449, Ericsson 447. Also readable: thyssenkrupp 1,209 pages, AbbVie 1,752, ZF 783, Schaeffler 743, Atos 719.
+- Workday fallback in main.js (only when no board is remembered): of 25 big companies 10 link Workday, 6 of these have an own site with job data (Mastercard, Equinix, Comcast, Abbott, Target, CVS); Zillow, Workday, Medtronic, Sony not.
+- jobs.sap.com (homepage 403) and jobs.bayer.com (403 after some pages) refuse: free error, not worked around.
+- `plain` drops umlauts (TÜV -> tv). `spellings` in careersite.js compares tuv and tuev too; `plain` itself is unchanged, because the name lists use it.
+- `rm -rf` with a variable is blocked in the shell: use `mktemp -d "$TMPDIR/x.XXXX"` for fresh folders.
+- Product 3 saves the pages of a career site during the run (persistState, aborting): kill after 35 s kept 179 pages, the restart gave 533 roles and one charge.
+- Both products: a bare domain without any connection is tried with `www.` (`withWww`; ge.com, illumina.com), never after a refusal such as 403. Career site hosts that do not exist are not asked again (`noHost`): illumina.com 80 -> 57 s. Unit tests now 31 (product 3), 28 (product 4); live paid runs and mock publish of all five fine.
+- `shorter` in basic.js (datadoghq -> datadog; endings hq, app, inc, beginnings get, try, use, join): Greenhouse in product 4, all systems in product 3, only when the board points to the website. Live: datadoghq.com 373 roles in product 3, its jobs in product 4. Unit tests now 32 (product 3), 28 (product 4), mock publish fine.
+- Check of 40 known sites with product 3 (default 400 roles). Counts are right (HubSpot 33, Airtable 10, DeepL 6 match the boards). No result: atlassian, docusign, booking, zalando, rippling, hilti, paychex, fastenal, attentivemobile, getharvest (nothing linked); canva, bol, gartner, lumahq (not opened); grainger (403), zendesk (429); toasttab (asks for 5 s per page, 297 pages: would need the long time limit); monday, personio (only shown: <name>.jobs.personio.de); miro (link to the empty old board realtimeboard is shown as a hint: useless, leave out empty boards). ecolab 1,148 and stryker 1,263 pages need the higher limit.
+
+## 2026-12-30, chat of 09:05
+- Product 4, website typed by the buyer: `rightBoard` asks the website which board it links to (10 s limit). 553 names of the index have several boards (Ramp/RAMP). One match can also be wrong: of 111 random <slug>.com sites that link a board, 2 link another one than the list has (shield.com got the 723 jobs of Shield AI; gocatalant.com moved) = `node tools/single_board.mjs <how many> [seed]` (110 names take up to 65 s, run seeds side by side). Without a link (12 of 19 ambiguous sites tried) it stays a guess: address = name first, then most jobs. A linked board outside the list only counts when it has jobs. Lists over 100 companies: only names with several boards are checked. A name without website still gives all boards.
+- 29 unit tests, 6 live paid runs (20 known websites in under 12 s), mock publish of all five fine. cursor.com is not found (page made by script).
+- Product 3 on 72 small companies (yc-oss hiring list, 15 to 800 people): 36 found (ashby 29, lever 3, others 1 each) in 46 s. Of the 36 misses about 11 only use their ycombinator.com jobs page: REJECTED as a source, its terms forbid scraping and robots. Reading the sites' script files would have given 1 of 36: REJECTED. 9 free rows name a same-named board as a hint.
+- `aboutLinks` in basic.js (both products): last step, up to 2 about/company/team pages (metal.ai). 33 + 30 unit tests, live paid runs, mock publish fine.
+- Rippling REJECTED for good: ats.rippling.com refuses robots (403). api.rippling.com/platform/api/ats/v1/board/<slug>/jobs does answer (200, tested), but no official documentation was found and search summaries of Rippling's terms say automated extraction is banned (terms not read in full). Do not use that API as a way around the refusal.
+- Known gap: without a link on the website, product 4 still guesses by name (75 of 143 reachable websites in the first sample showed no link). Product 3 is stricter: it wants proof.
+
+## 2026-12-30, chat after 09:11
+- Product 4, website matched by name: `mentions(host)` in sources.js watches everything read from the board (links, texts, mail addresses). Rows get `websiteMatch`; `onlySureMatches` (default off) turns name-only companies into a free row.
+- Why only a label: of 42 boards that the website itself links to (so surely right), 24 never mention the website. Leaving out silent boards by default would lose about half of the right companies. Measured with `node tools/site_proof.mjs 80 [seed]` (ends within 50 s; run one at a time, it paces each system itself).
+- 31 + 33 unit tests, 8 live paid runs (budget stop exact), mock publish of all five fine.
+- Product 5, FALSE FULL STOPS es/fr DONE: `doubt` + `mend` hear 3 s before and 2 s after a cut that got a full stop, and take over only full stop and capital, never words. Judged by the reference punctuation of FLEURS (`tools/stops_truth.py es_419 3 2`, 55 sentences each): es 8 -> 2 of 13, fr 6 -> 3 of 17 cuts inside a sentence; right stops lost by it 0 of 85; +12% (es) and +19% (fr) reading time. 5+3 s and 8+3 s were not clearly better. 27 unit tests: `cd actor-transcribe; PYTHONPATH=src python test/test_all.py`.
+- Set-up of $TMPDIR/asr (models, venv, FLEURS) takes under a minute when all downloads run side by side.
+- REJECTED: finding board links in escaped page data (`https:\/\/boards...`, %2F, \u002F). On 30 websites without a visible link (smartsheet, mobileye, bitpanda...) the pages do not name any job system at all; they are built by scripts. Such matches stay `name only`.
+- Live after the change: Radio Ambulante 3 min = 3 `audio-minute` charges; French news 4.1x speed with two jobs running. Some false stops remain where the second hearing also ends the sentence, and in the middle of pieces.
+- Company names: nothing left to read. Without a real name are 367 Lever, 132 Gem, 102 Pinpoint, 19 Ashby companies; the public pages of the Ashby and Gem ones answer 404 (tried again), so they keep the name made from their address.
+
+## 2026-12-30, chat of 09:24
+- Product 4, typed names measured with `node tools/name_match.mjs <all.json> 300` (list: https://yc-oss.github.io/api/companies/all.json; truth = board linked by the website): of 190 checkable names 10 found another board than the linked one (about 5%; some are the same company on an old system, e.g. Vellum, Noora Health; Triomics was the `&quot;` bug, not counted). 110 more had no link, so unknown. 58 of 526 names fit several boards.
+- Therefore: label `name only` for typed names, free row for several boards. `onlySureMatches` still only acts on websites. 32 unit tests, 5 live paid runs, mock publish of all five fine.
+- `node tools/site_boards.mjs <all.json> <part> 3` (3 parts side by side, under 75 s): of 466 linked boards 100 were not in the list; only 38 of these were added, the others were dead, empty, refused or on Workable (10, left out: 429). Add through `$TMPDIR/cc/site-<ats>.json` ({slug: 1000}) and `build_index.mjs <ats> 45`, all systems side by side.
+- Found in the last live run: hive.co links its own EMPTY Ashby board and got the jobs of another Hive (Lever). Now an empty linked board gives a free row, unless the same-named board mentions the website (`empty` in `rightBoard`).
+
+## Moved from STATE.md (done items, chats up to 09:24)
+D. DONE 2026-12-30 (09:24 chat): product 4, typed company NAMES: rows say `websiteMatch: name only`, a free row when a name fits several boards; links inside escaped page data (`&quot;`) are cut right; 38 boards added; a website whose own board is empty no longer gives a namesake's jobs (hive.co). Details at the end of NOTES.md.
+C. DONE 2026-12-30 (chat after 09:11): product 4, jobs found through a website carry `websiteMatch` (linked / mentioned / name only); input `onlySureMatches` gives a free row instead of name-only jobs. Details at the end of NOTES.md.
+A. DONE 2026-12-30 (09:05 chat): product 4, a website gives ONE board: the one the website links to (`rightBoard` in main.js, `boardOfSite` in sources.js). Details at the end of NOTES.md.
+B. DONE 2026-12-30 (09:05 chat): product 3 on 72 small companies (Y Combinator list): 36 found, 1 more since (board linked only on the about page: `aboutLinks`, both products). The rest has no readable board. Details at the end of NOTES.md.
+00. DONE 2026-12-30 (08:23 chat): product 3 reads career sites on the company's own address (`jobBoard: careersite`, `src/careersite.js`): sitemap + schema.org job data, up to 400 roles. About 1 in 6 formerly missed companies now work. Details at the end of NOTES.md.
+0a. DONE 2026-12-30 (08:37 chat): product 4 finds the job board of any website entered in `companies`, or reads its own career site (`source: careersite`, up to 400 pages, fitting titles first, stops early when there is enough). Details at the end of NOTES.md.
+   - DONE 2026-12-30 (08:47 chat): restart of a career site run tested with a real kill (`tools/restart_jobs.sh <installed dir> '<input>'`): 30 rows = 30 charges, no duplicates; delivered sites are not read again.
+   - `src/careersite.js` and `src/basic.js` are IDENTICAL in products 3 and 4: change one, copy to the other, check with `cmp`.
+0b. DONE 2026-12-30 (08:47 chat): product 3 reads large career sites: input `maxRolesPerSite` (400, up to 5,000), new event `large-site-pages` $0.005 per started 100 newly read pages above 400. Refusing Workday sites fall back to the company's own career site (6 of 10 in a test). Umlaut names (TÜV) fit now. Both products: `www.` is tried when the bare domain gives no connection, and datadoghq.com finds the board `datadog` (`shorter`, only with proof). Details at the end of NOTES.md.
+0. LEVER DONE 2026-12-30 (1,478 companies; all known addresses read, dead ones in tools/dead-lever.json). All indexes are filled; Workable answers 429 from here, leave it.
+1. Product 3: names only cover indexed companies (no Workday). Dataset rows without a website are still skipped (names there are often shops or cafes).
+2. Product 1: DONE 2026-12-30 (07:50 chat): `fromDate`/`toDate`, `nameContains`. 13 unit tests, live paid run right (15 leads = 15 charges).
+3. DONE 2026-12-30 (chat after 09:11): product 5, false full stops in Spanish and French (`mend` in audio.py): 14 -> 5 of 30 cuts inside a sentence.
+
+## 2026-12-30, chat after 09:28: products 1 and 2, stale FMCSA data
+- 32 leads (8 per signal) against safer.fmcsa.dot.gov: names, numbers and authority right for the 24 with a page; all 8 lapsed-insurance leads were RECORD INACTIVE there.
+- Census `status_code`, suspensions since 2026-12-17: 474 of 1,198 inactive; new authority 20 of 1,499; pending 55 of 1,473. Census I = always inactive on SAFER (11 of 11). Census A = right for 12-18 and 12-22 (16 of 16), 2 of 8 wrong for 12-25, 8 of 8 wrong for 12-29: the census is some days behind.
+- After the fix 15 of 15 lapsed leads were active on SAFER, by a separate parser. 15 leads 10 s, 32 checks 7 s.
+- Pending authority: 911 of 1,473 have no census record, so no email, contact or fleet (phone and address from the carrier table). In the README.
+- data.transportation.gov: after the daily update (about 09:06 UTC) some answers come from yesterday's copy (2 of 8, half an hour later), marked `X-SODA2-Data-Out-Of-Date: true`. `soql` asks again, up to 10 times. Three identical onlyChanges runs with 32 carriers: 32 paid, then 0 and 0 changes.
+- Not seen live: a page with OUT-OF-SERVICE (only unit tested), and SAFER from Apify's servers. If SAFER does not answer 6 times in a row, both products go on with the census status.
+- REJECTED: measuring renewal accuracy from today's insurance table. Replaced policies are deleted: only 27 of 2,691 carriers with a new policy still had an older one (13 of 27 within 15 days of an anniversary), too few and biased. Hence the saved base, `tools/renewal_truth.py`.
+- Base of `tools/renewal_truth.py` holds only carriers whose saved policy was their newest on 2026-12-30; compare gave 0.0% on the same day, as it must.
+
+## 2026-12-30, chat after 09:40: European websites for product 4
+- `tools/wikidata_sites.py <cache dir> <out.json>`: 56,193 company websites in 24 European countries from Wikidata (CC0) in about 1 minute; 24,845 kept.
+- REJECTED: scanning them for boards. 5 of 718 sites and, with at least 100 employees, 3 of 240 link to a supported board (Y Combinator: 466 of 1,796). All sites would take over half an hour for roughly 100 new boards. A 45 s limit instead of 15 s found nothing more; 81% of homepages answered.
+- Job systems on 600 European employers (homepage + 2 career links, 486 answered): Workday 4, Oracle 3, all others 0 to 2. No missing system is worth a reader.
+
+## 2026-12-30, chat after 09:40: product 5, full stops inside pieces
+- FIXED: where a piece is cut after a comma the model wrote "parecer,." (all languages). `to_words` drops that full stop; in es and fr `rejoin` also takes the capital of a frequent small word after such a comma. 28 tests.
+- `tools/stops_inside.py es_419 2` (about 1 min per language, two side by side): false stops inside pieces es 1 of 50 stops (2 of 51 before the fix), fr 2 of 49; real ends without a stop 5 and 3. FLEURS is read speech; free talk is not measured (no reference text with punctuation).
+- REJECTED: removing stops by the length of the pause after them: right and false ones both have pauses near 0.
+- Paid runs on one Spanish and one French podcast: 5 and 4 minutes charged for 300 and 184 s, no doubled punctuation.
+- REJECTED, same chat: correcting names with the episode's title and description (similar spelling from 0.75). 4 episodes (us 2, fr, es; the other 6 of 10 were not reached in time), 2,573 words: 5 changes, 3 right (Crans-Montana, Ignasi, Tomas with accent), 2 wrong (Serve -> Reservez, Cuba's -> Cubans); 0.83 was right once and wrong once, so no limit separates them, and the gain is about 1 word in 900.

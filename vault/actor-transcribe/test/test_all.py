@@ -113,6 +113,13 @@ class T(unittest.TestCase):
     def test_words(self):
         w = text.to_words([' He', 'llo', ',', ' you', '.'], [0, .1, .2, .5, .7], 10, 12)
         self.assertEqual([x[2] for x in w], ['Hello,', 'you.']); self.assertEqual(w[0][0], 10); self.assertLessEqual(w[0][1], w[1][0]); self.assertLessEqual(w[1][1], 12)
+    def test_comma_and_stop(self):
+        said = lambda *t: [x[2] for x in text.to_words(list(t), [i / 10 for i in range(len(t))], 0, 3)]
+        self.assertEqual(said(' al', ' parecer', ',', '.'), ['al', 'parecer,'])
+        self.assertEqual(said(' photos', ' etc', '.', ',', ' de', ' fin', '.'), ['photos', 'etc.,', 'de', 'fin.'])
+        self.assertEqual(said(), [])
+        a, b = [[0, 1, 'parecer,']], [[1, 2, 'El'], [2, 3, 'perro']]; text.rejoin(a, b, 'es'); self.assertEqual((a[0][2], b[0][2]), ('parecer,', 'el'))
+        a, b = [[0, 1, 'parecer,']], [[1, 2, 'Madrid']]; text.rejoin(a, b, 'es'); self.assertEqual(b[0][2], 'Madrid')
     def test_cues(self):
         w = [[i * .5, i * .5 + .4, 'word.' if i % 10 == 9 else 'word'] for i in range(100)]; c = text.cues(w)
         self.assertEqual(sum(len(x['text'].split()) for x in c), 100); self.assertTrue(all(len(x['text']) <= 85 and x['end'] - x['start'] <= 6.6 for x in c))

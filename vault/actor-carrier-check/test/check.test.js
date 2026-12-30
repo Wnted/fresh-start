@@ -30,3 +30,9 @@ test('name ranking', () => {
 test('dataset rows', () => {
     for (const [r, o] of [[{ usdotNumber: 123 }, '123'], [{ 'USDOT #': 'n/a', mc_number: '456' }, 'MC456'], [{ docketNumber: 'FF7' }, 'FF7'], [{ DOT_NUMBER: '9', mc: '1' }, '9'], [{ dot: null, name: 'x' }, null], [{}, null], [null, null], [{ dot: { a: 1 } }, null]]) assert.equal(fromRow(r), o, JSON.stringify(r));
 });
+test('live USDOT status', () => {
+    const f = (code, ...x) => { const r = report('1', '1', [car], code ? { status_code: code } : undefined, [ins], T, ...x); return [r.usdotStatus, r.flags.join(), r.usdotStatusFrom]; };
+    assert.deepEqual(f('A', 'Inactive'), ['Inactive', 'USDOT_INACTIVE', 'FMCSA company page']); assert.deepEqual(f('I', 'Active'), ['Active', '', 'FMCSA company page']);
+    assert.deepEqual(f('A', 'Out of service'), ['Out of service', 'OUT_OF_SERVICE', 'FMCSA company page']); assert.deepEqual(f('A', null, 'Inactive'), ['Inactive', 'USDOT_INACTIVE', 'last check']);
+    assert.deepEqual(f('I'), ['Inactive', 'USDOT_INACTIVE', 'census, can be some days old']); assert.deepEqual(f(null), [null, '', null]);
+});

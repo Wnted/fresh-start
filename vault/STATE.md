@@ -1,5 +1,5 @@
 # State
-Earned so far: 0. Five products (Apify Store, pay per event, 80% to us) are built and tested, NOT published: no store account, no `APIFY_TOKEN` (steps in OWNER.md). Last check 2026-12-30, chat of 08:23.
+Earned so far: 0. Five products (Apify Store, pay per event, 80% to us) are built and tested, NOT published: no store account, no `APIFY_TOKEN` (steps in OWNER.md). Last check 2026-12-30, chat after 09:40 (all unit tests of the five products and the mock publish fine).
 1. `actor-carrier-signals/`: trucking leads. 2. `actor-carrier-check/`: USDOT/MC check and changes. 3. `actor-hiring-signals/`: company website -> open roles. 4. `actor-ats-jobs/`: career site job search (best market). 5. `actor-transcribe/`: audio to text (Python). Prices: OWNER.md.
 `NOTES.md` holds all facts, tests, rejected ideas and commands: grep it before starting on something ("REJECTED", "DONE", product name).
 
@@ -8,21 +8,24 @@ Earned so far: 0. Five products (Apify Store, pay per event, 80% to us) are buil
 2. Otherwise work on "Next".
 
 ## New 2026-12-30, chat of 07:15 (texts, names and counts are up to date; details at the end of NOTES.md)
-- Index: about 32,800 companies, 618,000 jobs. JazzHR (6,687) and Personio (2,908) are DONE, like Greenhouse, Ashby, BambooHR, Gem. Texts say 32,500.
+- Index: about 32,900 companies, 619,000 jobs. JazzHR (6,687) and Personio (2,908) are DONE, like Greenhouse, Ashby, BambooHR, Gem. Texts say 32,500.
 - New index file format (`actor-ats-jobs/src/index-file.js`): 2.39 MB of 3 MB with 40 title words. Never cut to 25 words (loses 16 to 31% of fitting companies).
-- Tests 24 (product 4), 28 (product 3), 11 (product 1) fine; live paid runs and mock publish of all five fine.
+- Tests 32 (product 4), 33 (product 3), 13 (product 1) fine; live paid runs and mock publish of all five fine.
+
+## New 2026-12-30, chat after 09:28 (products 1 and 2, tested live)
+- Product 1 sold carriers whose USDOT number is already inactive (40% of lapsed-insurance signals). Now left out (input `includeInactive`), lapsed leads are checked on FMCSA's own page before charging, new field `usdotStatus`.
+- Product 2 reads the USDOT status from the same page (`usdotStatusFrom`), new flag `OUT_OF_SERVICE`.
+- Both refuse outdated answers of the US DOT data service (false status and a falsely charged change before). Details at the end of NOTES.md.
+- `python3 tools/safer_check.py <rows>` compares leads with the live FMCSA page.
 
 ## Next
-00. DONE 2026-12-30 (08:23 chat): product 3 reads career sites on the company's own address (`jobBoard: careersite`, `src/careersite.js`): sitemap + schema.org job data, up to 400 roles. About 1 in 6 formerly missed companies now work. Details at the end of NOTES.md.
-0a. NEXT (planned, no code yet): the same for product 4 (`actor-ats-jobs`), only for websites the buyer enters in `companies` that give "Not in the company list" today.
-   - Share `careersite.js`: move `iso`, `join`, `unescape` out of product 3's `boards.js` into a small `src/basic.js` (boards.js re-exports them), then keep both files identical in 3 and 4. Let `posting()` also return description, employmentType and baseSalary, but do NOT keep those in product 3's page memory.
-   - Product 4: new reader `READ.careersite(slug, get)`; also needs an entry in `PACE`, but no index file. In `find` (main.js), when nothing was found and the input is an address: try that host, the career links on its homepage, and careers./jobs./karriere./career. + domain; use the guards in product 3's `careerSite` (own name, 3+ foreign employers = left out).
-   - A search may deliver what was read when the time limit ends (no "closed" there). Shape of a job: copy the `teamtailor` reader. Keep `careersite` out of the "all systems" search. Then README, input text, schemas.py `source`, unit tests, live paid run, mock publish.
-0b. Later: large career sites (400+ roles, about 24 of 108 missed companies) as a paid option in product 3: reading them costs more than $0.01.
-0. LEVER DONE 2026-12-30 (1,478 companies; all known addresses read, dead ones in tools/dead-lever.json). All indexes are filled; Workable answers 429 from here, leave it.
-1. Product 3: names only cover indexed companies (no Workday). Dataset rows without a website are still skipped (names there are often shops or cafes).
-2. Product 1: DONE 2026-12-30 (07:50 chat): `fromDate`/`toDate`, `nameContains`. 13 unit tests, live paid run right (15 leads = 15 charges).
-3. Product 5: False full stops in Spanish and French (idea: read both ways, use the longer reading only for the full stop and capital; costs double reading).
+All five products are ready; what stops income is only the account (OWNER.md). Open work, best first:
+N1. DONE/REJECTED 2026-12-30: European websites from Wikidata hardly link to supported boards (NOTES.md, end). Do not look for more website lists.
+N2. DONE/REJECTED 2026-12-30: product 5, stops inside pieces (rare, "word,." fixed) and names from the episode text (NOTES.md, end).
+N4. Do this next: rivals and prices again with `tools/store_scan.py` for the five products (last looked at 2026-12-29/30): new sellers, price moves, features buyers ask for in rivals' open issues. Build only what several buyers ask for.
+N3. From 2027-01-25: `python3 tools/renewal_truth.py compare` shows how often policies really are replaced around their anniversary (`due` against `other`, base saved 2026-12-30). Clear difference: put the number in product 1's README. No difference: the renewal signal is weak, say so or drop it.
+Rules:
+- `src/careersite.js` and `src/basic.js` are IDENTICAL in products 3 and 4; `pageStatus` in lib.js is the same in products 1 and 2: change one, copy to the other.
 - Refresh the indexes of product 4 only shortly before or after publishing.
 - No sixth product: Apify allows 5 new Actors per 30 days.
-- Slow checks: run independent ones side by side in one command (example at the end of NOTES.md), small limits, about a minute.
+- Slow checks: `tools/live.sh <cases file>` runs live paid tests side by side (60 s each, small limits); run it beside the unit tests and the mock publish in one command.

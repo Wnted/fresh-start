@@ -91,6 +91,14 @@ export function passes(lead, f) {
     return true;
 }
 
+const USDOT = { A: 'Active', I: 'Inactive', P: 'Pending' };
+/** FMCSA's own company page is days ahead of the census. Gives 'Active', 'Inactive', 'Out of service' or null when the page says none of these. */
+export function pageStatus(html) {
+    if (/RECORD INACTIVE/i.test(html)) return 'Inactive';
+    const cell = html.match(/>USDOT Status:[\s\S]*?<TD[^>]*>([\s\S]*?)<\/TD>/i)?.[1].replace(/<!--[\s\S]*?-->|<[^>]+>|&nbsp;/g, ' ').trim().toUpperCase() ?? '';
+    return cell.startsWith('ACTIVE') ? 'Active' : cell.startsWith('INACTIVE') ? 'Inactive' : cell.startsWith('OUT') ? 'Out of service' : null;
+}
+
 export function toLead(signal, ev, carrier, census, policy, renews, today) {
     const c = census ?? {}; const a = carrier ?? {};
     return {
@@ -101,7 +109,7 @@ export function toLead(signal, ev, carrier, census, policy, renews, today) {
         phone: c.phone ?? a.bus_telno ?? null, cellPhone: c.cell_phone ?? null,
         street: c.phy_street ?? a.bus_street_po ?? null, city: c.phy_city ?? a.bus_city ?? null,
         state: c.phy_state ?? a.bus_state_code ?? null, zip: c.phy_zip ?? a.bus_zip_code ?? null,
-        authorityType: ev.op_auth_type ?? a.op_auth_type ?? null, authorityStatus: a.op_auth_status ?? null,
+        authorityType: ev.op_auth_type ?? a.op_auth_type ?? null, authorityStatus: a.op_auth_status ?? null, usdotStatus: USDOT[c.status_code] ?? null,
         powerUnits: num(c.power_units), drivers: num(c.total_drivers), cargo: cargoOf(c), hazmat: c.hm_ind ? c.hm_ind === 'Y' : null, operation: OPERATION[c.carrier_operation] ?? null,
         usdotRegistered: iso(c.add_date),
         insurer: policy?.insurance_company_name ?? null, policyNumber: policy?.policy_no ?? null,
@@ -113,9 +121,9 @@ export function toLead(signal, ev, carrier, census, policy, renews, today) {
 
 // Filters that need only the census. The address and phone can also come from the carrier table, so a missing one is not a no yet.
 const CENSUS = ['states', 'places', 'minPowerUnits', 'maxPowerUnits', 'minDrivers', 'maxDrivers', 'cargoTypes', 'hazmatOnly', 'operations', 'requireEmail'];
-export const narrow = (f) => CENSUS.some((k) => (Array.isArray(f[k]) ? f[k].length : f[k] != null && f[k] !== false));
 /** False only when the census alone already rules this carrier out. */
 export function mayPass(ev, census, f) {
+    if (!f.includeInactive && census?.status_code === 'I') return false;
     const own = Object.fromEntries(CENSUS.map((k) => [k, f[k]]));
     const c = census ?? {};
     if (!c.phy_state) delete own.states;

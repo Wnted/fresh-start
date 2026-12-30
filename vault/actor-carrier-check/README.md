@@ -12,6 +12,7 @@ Made for freight brokers, shippers, factoring companies and insurance agents.
 | `LIABILITY_BELOW_MINIMUM_OR_MISSING` | Active motor carrier, but liability on file is missing or under the federal minimum |
 | `CANCELLATION_SCHEDULED` | The insurer has filed a cancellation with a future date |
 | `USDOT_INACTIVE` | The USDOT number is inactive |
+| `OUT_OF_SERVICE` | FMCSA has put the carrier under an out-of-service order |
 | `SAFETY_CONDITIONAL`, `SAFETY_UNSATISFACTORY` | FMCSA safety rating |
 
 You also get every authority with its status, insurer, policy number, total liability (primary plus excess), safety rating, power units, drivers, cargo, address, phone and email.
@@ -31,7 +32,7 @@ An empty `flags` list means none of the problems above was found. It is not an a
 The first run reports every carrier. After that you get only carriers that changed, with the value before and after in `changes`. Unchanged carriers cost much less.
 
 ## Live data
-FMCSA stopped updating its old Licensing & Insurance tables on May 14, 2026. This Actor reads the **Motus tables that replaced them**, updated daily. Cancelled policies are not counted as cover.
+FMCSA stopped updating its old Licensing & Insurance tables on May 14, 2026. This Actor reads the **Motus tables that replaced them**, updated daily. Cancelled policies are not counted as cover. The USDOT status is read from FMCSA's own company page, because the census can be some days behind; `usdotStatusFrom` says where it came from.
 
 ## Good to know
 - Data is updated once a day, so a change made today may show tomorrow. For a load you are about to book, also confirm on FMCSA's own site and with the insurer.

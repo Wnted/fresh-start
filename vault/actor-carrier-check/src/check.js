@@ -39,14 +39,17 @@ export function fromRow(row) {
     return null;
 }
 const REQ = (c) => num(c.min_cov_amount) ?? 0;
-export function report(input, d, carriers, census, ins, today) {
+/** `live`: status on FMCSA's own company page, which is days ahead of the census. `before`: status of the last check, used when the page does not answer, so that no false change is reported. */
+export function report(input, d, carriers, census, ins, today, live = null, before = null) {
+    const usdotStatus = live ?? before ?? { A: 'Active', I: 'Inactive', P: 'Pending' }[census?.status_code] ?? null;
     const c = census ?? {}; const active = carriers.filter((x) => x.op_auth_status === 'Active');
     const hauls = active.filter((x) => /Motor Carrier/i.test(x.op_auth_type ?? ''));
     const required = Math.max(0, ...(hauls.length ? hauls : carriers).map(REQ));
     const policy = currentPolicy(ins, today); const total = coverage(ins, today); const covered = total > 0 && total >= required;
     const next = policy && ins.filter((x) => x.ins_form_code === 'BMC-35' && x.policy_no === policy.policy_no && x.effective_date > today).map((x) => x.effective_date).sort()[0];
     const flags = [];
-    if (c.status_code === 'I') flags.push('USDOT_INACTIVE');
+    if (usdotStatus === 'Inactive') flags.push('USDOT_INACTIVE');
+    if (usdotStatus === 'Out of service') flags.push('OUT_OF_SERVICE');
     if (carriers.length && !active.length) flags.push('NO_ACTIVE_AUTHORITY');
     if (!carriers.length) flags.push('NO_AUTHORITY_ON_FILE');
     if (hauls.length && !covered) flags.push('LIABILITY_BELOW_MINIMUM_OR_MISSING');
@@ -56,7 +59,7 @@ export function report(input, d, carriers, census, ins, today) {
     const a = active[0] ?? carriers[0] ?? {};
     return {
         input, found: true, usdotNumber: d, legalName: c.legal_name ?? a.legal_name ?? null, dbaName: c.dba_name ?? a.dba_name ?? null,
-        flags, usdotStatus: { A: 'Active', I: 'Inactive', P: 'Pending' }[c.status_code] ?? null,
+        flags, usdotStatus, usdotStatusFrom: live ? 'FMCSA company page' : before ? 'last check' : usdotStatus ? 'census, can be some days old' : null,
         authorities: carriers.map((x) => ({ docketNumber: docket(x.docket_number) || null, type: x.op_auth_type ?? null, status: x.op_auth_status ?? null }))
             .sort((x, y) => JSON.stringify(x).localeCompare(JSON.stringify(y))),
         insurer: policy?.insurance_company_name ?? null, policyNumber: policy?.policy_no ?? null, policyEffective: iso(policy?.effective_date),

@@ -11,6 +11,8 @@ def to_words(tokens, times, offset, end):
         else: out[-1][2] += t
         out[-1][1] = offset + s
     out = [w for w in out if w[2]]
+    # Where the sound is cut after a comma the model adds a full stop ("parecer,."): the comma is right.
+    if out: out[-1][2] = re.sub(r'(\w[,;:])\.$', r'\1', out[-1][2])
     for i, w in enumerate(out):
         w[1] = min(w[1] + 0.4, out[i + 1][0] if i + 1 < len(out) else end)
         w[1] = max(w[1], w[0])
@@ -107,7 +109,11 @@ OPEN = dict(es=set('el los las un una de del y e que en por para con al o su sus
 
 def rejoin(a, b, lang):
     """Takes the false full stop and capital away where piece b continues the sentence of piece a. Changes the words in place."""
-    if not a or not b or lang not in OPEN or not re.search(r'[^\W\d_]\.$', a[-1][2]): return
+    if not a or not b or lang not in OPEN: return
+    if a[-1][2][-1:] == ',':
+        if b[0][2].lower().strip(',') in COMMON[lang] | OPEN[lang]: b[0][2] = b[0][2].lower()
+        return
+    if not re.search(r'[^\W\d_]\.$', a[-1][2]): return
     if a[-1][2][:-1].lower() not in OPEN[lang] and not b[0][2][:1].islower(): return
     a[-1][2] = a[-1][2][:-1]
     if b[0][2].lower().strip(',') in COMMON[lang] | OPEN[lang]: b[0][2] = b[0][2].lower()

@@ -109,7 +109,7 @@ NEAR = dict(gl='es', no='da', nn='da', bs='hr', sr='hr', mk='bg', be='ru', ca='e
 
 # Languages that are read in shorter pieces (seconds): on 24 the model slides into English in most French and Spanish talk, and Polish has more errors. The others are a little better on 24.
 SHORT = dict(es=12, pl=12, fr=9)
-# Hearing the neighbours of a piece makes the model slide more in these (French 2 -> 8 of 20 pieces), so they are read without.
+# Hearing the neighbours of a piece makes the model slide more in these (French 2 -> 8 of 20 pieces), so they are read without and only their full stops are checked (`mend`).
 ALONE = {'es', 'fr'}
 
 
@@ -174,6 +174,21 @@ class Engine:
         w = self.read(pcm, a, min(cs[i + 1][1], b + int(tail * RATE))); end = (b + cs[i + 1][0]) / 2 / RATE
         return [x for x in w if x[0] < end], [x for x in w if x[0] >= end]
 
+    def doubt(self, cs, res, i):
+        """Does piece i end with a full stop although the speech goes on? The model ends the sentence at most cuts."""
+        return bool(res[i] and res[i + 1] and re.search(r'[^\W_]\.$', res[i][-1][2]) and cs[i + 1][0] - cs[i][1] < RATE)
+
+    def mend(self, pcm, cs, res, i, before=3.0, after=2.0):
+        """Hears the cut after piece i in one go and takes over only its full stop and capital, no words: for the languages in ALONE."""
+        x, y = res[i][-1], res[i + 1][0]; m = (cs[i][1] + cs[i + 1][0]) // 2; same = lambda p, q: abs(p[0] - q[0]) < 0.6 and re.sub(r'\W', '', p[2]).lower() == re.sub(r'\W', '', q[2]).lower() != ''
+        w = self.read(pcm, max(0, m - int(before * RATE)), min(len(pcm), m + int(after * RATE)))
+        for p, q in zip(w, w[1:]):
+            if not same(p, x): continue
+            if not re.search(r'[.!?…]\W*$', p[2]):
+                x[2] = p[2]
+                if same(q, y) and q[2][:1].isalpha() and y[2][:1].isalpha(): y[2] = q[2][0] + y[2][1:]
+            return
+
     def reread(self, pcm, a, b, words, lang):
         """A piece with English words in another language is cut or read with its surroundings; kept only when clearly better."""
         said = lambda w: ' '.join(x[2] for x in w)
@@ -195,7 +210,9 @@ class Engine:
         self.parts = speech(pcm); cs = chunks(shorten(pcm, self.parts), len(pcm)); votes = [] if lang else self.votes(pcm, cs)
         size = min(SHORT.get(k, 24) for k in (lang, hint, *(NEAR.get(v, v) for v in votes)))
         if size < 24: cs = chunks(shorten(pcm, self.parts, size), len(pcm), size, short=min(8, size * 2 // 3))
-        if ALONE & {lang, hint, *(NEAR.get(v, v) for v in votes)}: res = list(self.pool.map(lambda c: self.read(pcm, *c), cs))
+        if ALONE & {lang, hint, *(NEAR.get(v, v) for v in votes)}:
+            res = list(self.pool.map(lambda c: self.read(pcm, *c), cs))
+            list(self.pool.map(lambda i: self.mend(pcm, cs, res, i), [i for i in range(len(cs) - 1) if self.doubt(cs, res, i)]))
         else:
             both = list(self.pool.map(lambda i: self.piece(pcm, cs, i), range(len(cs)))); res = [x for x, _ in both]
             for (x, after), y in zip(both, res[1:]): seam(x, after, y)

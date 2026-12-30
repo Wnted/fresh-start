@@ -158,6 +158,13 @@
       ],
       "description": "Current authority status."
      },
+     "usdotStatus": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Active, Inactive, Pending or Out of service. Empty when FMCSA has no census record yet."
+     },
      "powerUnits": {
       "type": [
        "number",

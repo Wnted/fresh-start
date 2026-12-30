@@ -1,6 +1,9 @@
 import { BOARDS, boardUrl, findBoard, careerLinks, ownSite } from './boards.js';
 import { byName } from './names.js';
-import { probe, readCareerSite } from './careersite.js';
+import { aboutLinks, label, plain, shorter, within } from './basic.js';
+export { shorter };
+import { LARGE_MS, MAX_MS, MAX_ROLES, careerSite, readCareerSite } from './careersite.js';
+export { careerSite };
 
 /** Pasted lists: "a.com, b.com" -> two companies, only when every part looks like an address. */
 export function split(text) {
@@ -42,10 +45,6 @@ export function fromRow(row) {
     return null;
 }
 
-const label = (host) => { const p = host.toLowerCase().split('.'); return p.length > 2 && /^(co|com|org|net|ac)$/.test(p.at(-2)) ? p.at(-3) : p.at(-2); };
-const plain = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-/** Is the short name part of the long one? Three letters turn up inside other words (ada in canada), so they must start it or follow go, get... */
-const within = (long, short) => (short.length > 3 ? long.includes(short) : short.length === 3 && (long.startsWith(short) || new RegExp(`^(go|get|the|join|team|try|use|my|weare)${short}`).test(long)));
 /** Does the board's name fit the website? Careers pages also link boards of subsidiaries, partners and customers. */
 export function fits(board, hosts) {
     const names = (board.ats === 'workday' ? board.slug.split('/').slice(1) : [board.slug]).map(plain);
@@ -64,8 +63,8 @@ export async function ownBoard(host, get, sameName = false) {
 
 /** Boards named like the website, for companies whose site hides or blocks the link. Proof needed: the board's own text links to this
  *  website, or the website mentions that job system (named). Without proof the first one goes to maybe(), to show and not to charge. */
-export async function namedBoard(host, get, { hosts = [host], named = new Set(), maybe = () => {} } = {}) {
-    const name = label(host); if (!/^[\w-]{3,}$/.test(name)) return null;
+export async function namedBoard(host, get, { hosts = [host], named = new Set(), maybe = () => {}, name = label(host) } = {}) {
+    if (!/^[\w-]{3,}$/.test(name)) return null;
     const proof = new RegExp(`[/@.](?:${[...new Set(hosts)].map((h) => h.replace(/[.]/g, '\\.')).join('|')})(?![\\w-]|\\.\\w)`, 'i');
     const says = (x) => proof.test(typeof x === 'string' ? x : JSON.stringify(x ?? ''));
     const ask = async (...a) => { try { return await get(...a); } catch { return null; } };
@@ -105,25 +104,11 @@ export async function resolve(x, page, get, raw = null) {
     const b = r.board; const sister = b?.ats === 'greenhouse' && b.slug.toLowerCase() !== label(x.host) && b.slug.toLowerCase().startsWith(label(x.host));
     if (b && !sister) return r;
     let same = null;
-    const own = await ownBoard(x.host, get, sister) ?? (b ? null : await namedBoard(x.host, get, { ...r, maybe: (m) => { same = m; } }));
+    const own = await ownBoard(x.host, get, sister) ?? (b ? null : await namedBoard(x.host, get, { ...r, maybe: (m) => { same = m; } })
+        // Another name than the website's: only with proof in the board's own text.
+        ?? (shorter(label(x.host)) ? await namedBoard(x.host, get, { hosts: r.hosts, name: shorter(label(x.host)) }) : null));
     if (own) return { board: own };
     return { ...r, same, ...(raw && !b ? await careerSite(r, raw) : {}) };
-}
-/** Last try: a career site of its own with job data on its pages. A site under another name (the parent company's) is only shown, not charged. */
-export async function careerSite({ hosts = [], visited = [] }, raw) {
-    const words = [...new Set(hosts.map((h) => plain(label(h))))]; let elsewhere = null;
-    const near = (h) => words.some((w) => plain(label(h)) === w) ; const jobs = (h) => /job|career|karriere|werken/i.test(h);
-    for (const h of [...new Set(visited)].sort((a, b) => jobs(b) - jobs(a) || near(b) - near(a)).slice(0, 5)) {
-        let p; try { p = await probe(h, raw); } catch { continue; }
-        if (!p) continue;
-        const orgs = p.orgs.map(plain);
-        // Jobs of several employers, none of them this company: an investor's, recruiter's or job portal's list.
-        if (orgs.length >= 3 && !orgs.some((n) => words.some((w) => n === w || within(n, w)))) continue;
-        const names = [plain(label(h)), ...orgs];
-        if (words.some((w) => names.some((n) => n === w || within(n, w)))) return { board: { ats: 'careersite', slug: h, eu: false } };
-        elsewhere ??= h;
-    }
-    return elsewhere ? { elsewhere } : {};
 }
 async function linked(x, page) {
     const tried = new Set(); const visited = new Set(); let reached = false; let other = null; const hosts = [x.host]; const named = new Set();
@@ -131,8 +116,8 @@ async function linked(x, page) {
     const check = (b) => { if (b && !ok(b)) { other ??= b; return null; } return b; };
     // Only on the company's own domain (or the same name with another ending: jobs.acme.com for acme.de), not on a site it links to.
     const own = (p) => { const b = ownSite(p.url, p.html); return b && hosts.some((h) => b.slug === h || b.slug.endsWith(`.${h}`) || (label(h).length > 3 && label(b.slug) === label(h))) ? b : null; };
-    const look = async (u) => {
-        if (tried.has(u) || tried.size >= 13) return null;
+    const look = async (u, most = 13) => {
+        if (tried.has(u) || tried.size >= most) return null;
         tried.add(u);
         const direct = check(findBoard(u)); if (direct) return { board: direct };
         const p = await page(u); if (!p) return null;
@@ -142,21 +127,23 @@ async function linked(x, page) {
         const board = check(findBoard(p.url)) ?? own(p) ?? check(findBoard(p.html, ok));
         return { board, page: p };
     };
-    const first = await look(x.url); if (first?.board) return first;
+    const found = (b) => ({ board: b, hosts, visited: [...visited] });
+    const first = await look(x.url); if (first?.board) return found(first.board);
     const root = `https://${x.host}`;
     const level1 = first?.page ? careerLinks(first.page.html, first.page.url).slice(0, 3) : [];
     const level2 = [];
     for (const u of level1) {
-        const r = await look(u); if (r?.board) return r;
+        const r = await look(u); if (r?.board) return found(r.board);
         if (r?.page) level2.push(...careerLinks(r.page.html, r.page.url));
     }
     // Usual addresses, asked side by side: dead websites would take minutes one after another.
-    for (const r of await Promise.all([`${root}/careers`, `${root}/jobs`, `${root}/karriere`, `https://karriere.${x.host}`, `https://careers.${x.host}`, `https://career.${x.host}`, `https://jobs.${x.host}`].map(look))) {
-        if (r?.board) return r;
+    for (const r of await Promise.all([`${root}/careers`, `${root}/jobs`, `${root}/karriere`, `https://karriere.${x.host}`, `https://careers.${x.host}`, `https://career.${x.host}`, `https://jobs.${x.host}`].map((u) => look(u)))) {
+        if (r?.board) return found(r.board);
         if (r?.page) level2.push(...careerLinks(r.page.html, r.page.url));
     }
-    for (const u of level2.slice(0, 4)) { const r = await look(u); if (r?.board) return r; }
+    for (const u of level2.slice(0, 4)) { const r = await look(u); if (r?.board) return found(r.board); }
+    if (first?.page) for (const r of await Promise.all(aboutLinks(first.page.html, first.page.url).map((u) => look(u, 17)))) if (r?.board) return found(r.board);
     // Investors and recruiters link boards of other companies: there the name of a job system says nothing about their own board.
     return { board: null, reached, other, hosts, visited: [...visited], named: other ? new Set() : named };
 }
-export const readBoard = (b, get, raw, pages) => (b.ats === 'careersite' ? readCareerSite(b.slug, raw, pages) : BOARDS[b.ats](b.slug, get, b.eu));
+export const readBoard = (b, get, raw, pages, max = MAX_ROLES) => (b.ats === 'careersite' ? readCareerSite(b.slug, raw, pages, undefined, max > MAX_ROLES ? LARGE_MS : MAX_MS, null, max) : BOARDS[b.ats](b.slug, get, b.eu));

@@ -37,12 +37,12 @@ The first run reports every company. After that you get only those with new or c
 ## Which companies work
 Companies that use **Greenhouse, Lever, Ashby, Workable, Recruitee, Personio, Teamtailor, BambooHR, Pinpoint, JazzHR, Gem or Workday**, and many with a career site of their own (see below). The Actor finds the job board from the website and reads it through the public job board API.
 
-- Workday: sites with 2,000 or more open roles are not supported, and many Workday sites refuse automated readers (in our tests most of them). You then get an error for that company, free of charge. If the company's own site hides the link, paste it, for example `https://salesforce.wd12.myworkdayjobs.com/Slack`.
+- Workday: sites with 2,000 or more open roles are not supported, and many Workday sites refuse automated readers (in our tests most of them). Then the company's own career site is read instead, if it publishes its jobs there (6 of 10 companies in our test, most of them with more than 400 roles, see below). Otherwise you get an error for that company, free of charge. If the company's own site hides the link, paste it, for example `https://salesforce.wd12.myworkdayjobs.com/Slack`.
 - BambooHR, Pinpoint and JazzHR give no posting dates: `postedLast30Days` is empty, and leadership hires are only signalled from the second run on.
 - Teamtailor and Recruitee career sites on the company's own address work too. Sites that ask automated readers to stay away in their robots.txt are skipped, free of charge.
 - **Career sites on the company's own address**, such as `careers.crowe.com` or `jobs.festo.com`, work without one of these systems if they publish their jobs for search engines (a sitemap, and job pages with schema.org job data). In our test this worked for about 1 in 6 companies without a supported job board; more had such data but over 400 roles. `jobBoard` is then `careersite`.
   - Sites that list jobs of several other employers, such as those of investors, are left out.
-  - Up to 400 roles. Larger sites give a free error.
+  - Up to 400 roles. Larger sites give a free error with their number of job pages. To read them, raise **Most roles per career site** (up to 5,000): every started 100 pages above 400 cost $0.005, once. Later runs read only new pages.
   - Their data is as good as the company makes it: location or date can be missing, and some sites renew the posting date of old roles, so `postedLast30Days` can be too high there.
   - If the list is empty or cannot be read, you get a free error and never `HIRING_STOPPED`.
   - The first check of such a site reads every job page and can take a minute or two. Later checks read only the new ones. If a site is too slow, you get a free error and the next run goes on where this one stopped.
@@ -72,13 +72,11 @@ This waits for the rows, up to 5 minutes. For longer runs start the Actor and re
 ## Questions
 **Do I need to know which job board a company uses?** No. Paste the website and the Actor looks for the board.
 
-**Can I use company names instead of websites?** Yes, for companies on our list. A website finds more companies, because it is searched live.
-
 **Can I check the companies from a lead list or a Google Maps scraper?** Yes. Choose that run's dataset under **Dataset with companies**.
 
 **Can I get every open role, not only the new ones?** Yes. Turn on **Include every open role**.
 
-**What does it cost to watch 500 companies every week?** At most $5 for the first run. Later, $0.01 for each company that changed and $0.002 for each that did not. Companies without a result are free.
+**What does it cost to watch 500 companies every week?** At most $5 for the first run. Later, $0.01 for each company that changed and $0.002 for each that did not. Companies without a result are free. Career sites with more than 400 roles are only read if you raise the limit: one with 1,000 roles then costs $0.03 more the first time.
 <!-- /api -->
 
 ## Problems or wishes

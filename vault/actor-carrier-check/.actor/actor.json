@@ -108,7 +108,14 @@
        "string",
        "null"
       ],
-      "description": "Active, Inactive or Pending."
+      "description": "Active, Inactive, Pending or Out of service."
+     },
+     "usdotStatusFrom": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Where the USDOT status was read: FMCSA company page, last check or census."
      },
      "authorities": {
       "type": [

@@ -19,6 +19,7 @@
 "hazmatOnly":{"title":"Only hazardous materials","type":"boolean","description":"Only carriers that registered hazardous materials.","default":false},
 "requireEmail":{"title":"Only with email","type":"boolean","description":"Skip carriers without an email address.","default":false},
 "requirePhone":{"title":"Only with phone","type":"boolean","description":"Skip carriers without a phone number.","default":false},
+"includeInactive":{"title":"Also companies with an inactive USDOT number","type":"boolean","description":"Off: companies whose USDOT number is inactive are left out and cost nothing. Many carriers with lapsed insurance are inactive.","default":false},
 "onlyNew":{"title":"Only leads not delivered before","type":"boolean","description":"Remembers earlier runs in your account, so a daily schedule never charges for the same lead twice.","default":false},
 "maxResults":{"title":"Maximum leads","type":"integer","description":"The run stops at this number.","default":100,"minimum":1,"maximum":100000},
 "appToken":{"title":"Socrata app token (optional)","type":"string","description":"Your own free token from data.transportation.gov, for faster large runs.","editor":"textfield","isSecret":true}}}

@@ -1,16 +1,10 @@
 // Official public job board APIs. Each returns [{id,title,department,location,url,postedAt}] or null when the board does not exist.
+import { careerLinks, iso, join, unescape } from './basic.js';
+export { careerLinks, iso, join, unescape };
 const enc = encodeURIComponent;
-export const iso = (x) => { const d = new Date(typeof x === 'string' ? x.replace(' UTC', 'Z').replace(/^(\S+) (\S+Z)$/, '$1T$2') : x); return x == null || Number.isNaN(+d) ? null : d.toISOString().slice(0, 10); };
 const job = (id, title, department, location, url, posted) => ({ id: String(id), title: (title ?? '').trim(), department: department || null, location: location || null, url: url || null, postedAt: iso(posted) });
 
-const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
-export const unescape = (t) => t.replace(/&(#x?[\da-f]+|\w+);/gi, (m, e) => {
-    if (e[0] !== '#') return ENT[e.toLowerCase()] ?? m;
-    const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1));
-    return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m;
-});
 const tag = (xml, t) => unescape(new RegExp(`<${t}>(?:\\s*<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>\\s*)?</${t}>`).exec(xml)?.[1] ?? '').trim() || null;
-export const join = (a, by = ', ') => [...new Set(a.map((x) => x?.trim()).filter(Boolean))].join(by) || null;
 
 /** "Posted 6 Days Ago" -> date. "30+" has no exact date. */
 export function workdayDate(s, now = Date.now()) {
@@ -176,11 +170,3 @@ export const boardUrl = ({ ats, slug, eu }) => {
 };
 
 /** Links on a page that look like the careers page. */
-export function careerLinks(html, base) {
-    const out = new Set();
-    for (const [, href, text] of html.matchAll(/<a\b[^>]*?href=["']([^"']+)["'][^>]*>([\s\S]{0,200}?)<\/a>/gi)) {
-        if (!/career|jobs?\b|join[- ]?(us|our|the)|hiring|work[- ](with|for|at)[- ]|vacanc|vacature|karriere|stellen(angebote|markt)|offene[- ]stellen|recrutement|nous[- ]rejoindre|lavora[- ]con|empleo|trabaja|lediga|open[- ]?(roles|positions)/i.test(`${href} ${text.replace(/<[^>]+>/g, ' ')}`)) continue;
-        try { const u = new URL(href, base); if (/^https?:$/.test(u.protocol)) { u.hash = ''; out.add(u.href); } } catch { /* bad link */ }
-    }
-    return [...out];
-}

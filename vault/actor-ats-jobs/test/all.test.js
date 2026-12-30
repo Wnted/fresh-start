@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { inPlace, matches, matchesText, rank, titleHas, words } from '../src/match.js';
 import { arrangementOf, enrich, kindOf, kindsIn, levelOf, yearsIn } from '../src/facts.js';
-import { READ, UNDATED, ownSite, parseCompany, siteName, salaryIn, text } from '../src/sources.js';
+import { READ, UNDATED, boardOfSite, mentions, ownSite, parseCompany, siteName, salaryIn, text } from '../src/sources.js';
 import { pack, unpack } from '../src/index-file.js';
 const F = { titles: [], exclude: [], locations: [], since: null };
 test('titles', () => {
@@ -140,4 +140,48 @@ test('company list file: what is packed comes back, the order of words aside', (
     const o = { words: ['berlin', 'unused', 'engineer', 'data'], boards: [['a', 'A', 3, 20000, [3, 2], [0], 1], ['eu:b', null, 1, 20001, [2], []]] };
     const r = unpack(pack(o)); const say = (x) => x.boards.map((b) => [...b.slice(0, 4), b[4].map((i) => x.words[i]).sort(), b[5].map((i) => x.words[i]).sort(), ...b.slice(6)]);
     assert.deepEqual(say(r), say(o)); assert.equal(r.words.length, 3);
+});
+
+const cs = await import('../src/careersite.js'); const { linkedBoards, searchSite, siteOf } = await import('../src/sources.js');
+const SF = (o = '') => `<html><meta property="og:title" content="Assistant Engineer (Albany)"><div itemtype="http://schema.org/JobPosting"><span class="joblayouttoken-label" role="heading">Posting Start Date: </span> <span lang="en-US">12/22/26 </span><span class="joblayouttoken-label">Job Family: </span> <span>Building </span>${o}<span itemprop="description"><span>Part one</span> more</span><span itemprop="description">[[LEGAL]]Part two</span></div>`;
+test('career site: labels, city in the address and text in parts', () => {
+    const u = 'https://careers.a.com/job/Albany-Assistant-Engineer-%28Albany%29-NY-12201/1460706400/'; const j = cs.posting(SF(), true, u);
+    assert.deepEqual([j.location, j.posted, j.department, text(j.html)], ['Albany, NY', '2026-12-22', 'Building', 'Part one more\nPart two']);
+    assert.equal(cs.placeInAddress('https://a.com/job/Essen-Product-Sales-Manager-%28mwd%29-NW-45128/1379197555/', 'Product Sales Manager (m/w/d)'), 'Essen');
+    assert.equal(cs.placeInAddress('https://a.com/job/Product-Sales-Manager/1379197555/', 'Product Sales Manager'), null);
+    assert.equal(cs.posting(SF('<span class="joblayouttoken-label">Standort: </span> <span>Ulm</span>'), true, u).location, 'Ulm');
+});
+test('career site: country codes of SuccessFactors', () => { const p = (a) => cs.posting(`<script src="https://rmkcdn.successfactors.com/a.js"></script><div itemtype="http://schema.org/JobPosting"><meta itemprop="title" content="Cook"><meta itemprop="streetAddress" content="${a}"></div>`, true).location; assert.deepEqual([p('Budapest, HU, 1037'), p('Mason, IL, US, 45040'), p('Ulm')], ['Budapest, Hungary', 'Mason, IL, United States', 'Ulm']); });
+test('career site as a job board: full jobs, a large site in part with the fitting jobs first', async () => {
+    const n = 450; const seen = []; const ld = (i) => `<script type="application/ld+json">${JSON.stringify({ '@type': 'JobPosting', title: i === 449 ? 'Cook' : 'Nurse', description: '&lt;p&gt;Hi&lt;/p&gt;', employmentType: ['FULL_TIME'], hiringOrganization: { name: 'Acme' }, jobLocation: { address: { addressLocality: 'Ulm', addressCountry: 'DE' } }, baseSalary: { currency: 'EUR', value: { minValue: 40000, maxValue: 50000, unitText: 'YEAR' } } })}</script>`;
+    const get = async (u) => { if (/robots/.test(u)) return null; if (/sitemap/.test(u)) return { url: u, body: Array.from({ length: n }, (_, i) => `<loc>https://jobs.acme.com/job/${i === 449 ? 'cook' : 'nurse'}/${1000000 + i}</loc>`).join('') }; seen.push(u); return { url: u, body: ld(Number(u.split('/').pop()) - 1000000) }; };
+    const l = await READ.careersite('jobs.acme.com', get, false, { first: (u) => /cook/.test(u) });
+    assert.equal(l.length, 400); assert.match(seen[0], /cook/); assert.match(l.note, /Only 400 of 450/);
+    let k = 0; const few = await READ.careersite('jobs.acme.com', get, false, { enough: (x) => x.title === 'Nurse' && x.more().salaryMax === 50000 && ++k >= 10 }); assert.ok(few.length >= 10 && few.length < 15 && !few.note);
+    const j = l[0]; const m = j.more(); assert.deepEqual([j.id, j.title, j.company, j.location, j.employmentType, m.salaryMax, m.salaryPeriod, m.description], ['careersite:jobs.acme.com:1000449', 'Cook', 'Acme', 'Ulm, Germany', 'Full-time', 50000, 'year', 'Hi']);
+});
+test('websites that are not in the list', async () => {
+    assert.deepEqual([siteOf('https://www.acme.com/x'), siteOf('Acme Inc'), siteOf('jobs.lever.co/acme')], ['www.acme.com', null, null]);
+    const h = '<a href="https://boards.greenhouse.io/other">x</a><a href="https://jobs.ashbyhq.com/acme-hq/1?a=1">y</a>'; assert.deepEqual(linkedBoards(h, 'acme.com').map((b) => `${b.ats}/${b.slug}`), ['ashby/acme-hq']); assert.deepEqual(linkedBoards(h, 'zebra.com'), []);
+    const page = async (u) => (u === 'https://acme.com' ? { url: u, html: '<a href="/careers">Careers</a>' } : u === 'https://acme.com/careers' ? { url: u, html: '<a href="https://jobs.big.com/a">All jobs</a>' } : /jobs\.big\.com/.test(u) ? { url: u, html: '' } : null);
+    assert.deepEqual(await searchSite('acme.com', page), { hosts: ['acme.com'], visited: ['acme.com', 'jobs.big.com'] });
+});
+test('one website gives one board', () => {
+    const l = [{ ats: 'greenhouse', slug: 'ramp', n: 1 }, { ats: 'ashby', slug: 'Ramp', n: 120 }, { ats: 'lever', slug: 'ramp-uk', n: 900 }];
+    assert.equal(boardOfSite(l, null, 'ramp.com').ats, 'ashby'); assert.equal(boardOfSite(l, { ats: 'greenhouse', slug: 'RAMP' }, 'ramp.com').n, 1);
+    assert.equal(boardOfSite(l, { ats: 'gem', slug: 'ramp' }, 'ramp.com').ats, 'gem'); assert.equal(boardOfSite([l[2]], null, 'ramp.com').slug, 'ramp-uk');
+});
+test('a job board that is only linked on the about page', async () => {
+    const { searchSite } = await import('../src/sources.js');
+    const site = { 'https://acme.ai': '<a href="/company">About</a>', 'https://acme.ai/company': '<a href="https://jobs.ashbyhq.com/acme/1">Jobs</a>' };
+    assert.equal((await searchSite('acme.ai', async (u) => (site[u] ? { url: u, html: site[u] } : null))).board?.slug, 'acme');
+});
+test('a board that mentions the website is not only a namesake', () => {
+    const by = (x, host = 'acme.com') => { const m = mentions(host); m.see(null); m.see(x); m.see({ a: 'other' }); return m.found; };
+    for (const x of ['write to jobs@acme.com.', { jobs: [{ content: '<a href="https://www.acme.com/x">' }] }, 'see acme.com', ['https://jobs.acme.com']]) assert.ok(by(x));
+    for (const x of ['notacme.com', 'https://acme.com.au', 'https://acme.community', 'https://acme.recruitee.com', 'acme']) assert.ok(!by(x));
+    assert.ok(by('https://acme.co.uk/', 'www.acme.co.uk'));
+});
+test('a board link inside escaped page data ends at the quote', () => {
+    assert.deepEqual(linkedBoards('<div data-x="{&quot;url&quot;:&quot;https://jobs.ashbyhq.com/triomics&quot;,&quot;target&quot;:1}">', 'triomics.com').map((b) => `${b.ats}/${b.slug}`), ['ashby/triomics']);
 });

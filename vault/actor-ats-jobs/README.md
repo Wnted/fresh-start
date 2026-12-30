@@ -30,7 +30,8 @@ The memory belongs to the search: the same titles, locations and companies share
 - **Filters**: department or team; remote, hybrid or on-site; experience level; employment type; only jobs that show a salary; job board system; and lists of titles, locations and companies to leave out.
 - Level, years of experience and, where the board does not say it, employment type and work arrangement are read from the job's own title and text by fixed rules, not by AI. When the text does not say it, the field is empty, and the job is left out if you filter on it.
 - Country names work in several languages, and `Remote` as a location finds all remote jobs.
-- For certain companies only, enter their names, websites or job board links. Recruitee and Teamtailor career sites on a company's own address (like `jobs.idealo.com`) work too.
+- For certain companies only, enter their names, websites or job board links. Recruitee and Teamtailor career sites on a company's own address (like `jobs.idealo.com`) work too. A website is the safest choice: different companies can share a name, and the run checks which job board the website links to. When it finds no link, the board with the same name is used. When the linked board has no open jobs, a free row says so instead of giving you jobs of a namesake. The field `websiteMatch` says how sure this is: `linked` (the website links to the board or is the career site itself), `mentioned` (matched by name, and the job board's own texts mention the website) or `name only` (nothing but the name fits: usually right, but check it, as another company can have the same name). Companies you enter by name instead of website are always `name only`: in a test about 1 in 20 of them had another job board than the one found, and a free row tells you when a name fits several boards. For websites, to get a free row instead of such jobs, switch on **Leave out companies matched by name only**. In lists of more than 100 companies this is only checked when several boards fit.
+- **A company that is not in the list?** Enter its website. The run looks for the job board it links to, or reads the company's own career site when its pages carry standard job data (schema.org), as many large employers' sites do. Up to 400 job pages per site are read, those that fit your job titles first, and reading ends when there are enough for your limits. When a site was only read in part, a free row says so. Sites without such data give a free row with the reason.
 
 ## Good to know
 - When a job board system refuses requests because it is busy, its companies are skipped so your run still ends. The final message says how many could not be read.
@@ -39,6 +40,7 @@ The memory belongs to the search: the same titles, locations and companies share
 - Ashby, Lever, Pinpoint and Gem do not give the company's name with their jobs. It comes from the company's own page or job texts where possible. Otherwise it is made from the job board address and may be written a little differently.
 - `postedAt` is the first publishing date. Some companies keep a job open for years: use **Posted within the last days**. Pinpoint and JazzHR give no date, so they are not searched (and not charged) when you use that filter.
 - Most systems are read slowly on purpose, to respect their limits. Large searches can take several minutes.
+- A company's own career site (`source`: `careersite`) can take 2 to 3 minutes. Some of these sites publish no date, place or salary: then the field is empty.
 - Not affiliated with any of these systems.
 
 <!-- api -->
@@ -53,7 +55,7 @@ This waits for the rows, up to 5 minutes. For longer runs start the Actor and re
 ## Questions
 **Is there a jobs API without a login to each site?** Yes. You only need an Apify account. One call searches all the job board systems named above, and you never log in to any of them.
 
-**Can I get all open jobs of one company?** Yes. Put its name or job board link in **Only these companies** and leave the job titles empty.
+**Can I get all open jobs of one company?** Yes. Put its name, website or job board link in **Only these companies** and leave the job titles empty.
 
 **Does it read LinkedIn or Indeed?** No. It reads the companies' own job boards, so the apply links go straight to the employer.
 

@@ -84,3 +84,10 @@ export function states(list) {
     const all = [...new Set((list ?? []).flatMap((s) => String(s ?? '').toUpperCase().split(/[,;\n]+/)).map((s) => s.trim().replace(/\s+/g, ' ')).filter(Boolean).flatMap((s) => (/^[A-Z]{2}( [A-Z]{2})+$/.test(s) ? s.split(' ') : [STATES[s] ?? s])))];
     return { ok: all.filter((s) => /^[A-Z]{2}$/.test(s)), bad: all.filter((s) => !/^[A-Z]{2}$/.test(s)) };
 }
+
+/** FMCSA's own company page is days ahead of the census. Gives 'Active', 'Inactive', 'Out of service' or null when the page says none of these. */
+export function pageStatus(html) {
+    if (/RECORD INACTIVE/i.test(html)) return 'Inactive';
+    const cell = html.match(/>USDOT Status:[\s\S]*?<TD[^>]*>([\s\S]*?)<\/TD>/i)?.[1].replace(/<!--[\s\S]*?-->|<[^>]+>|&nbsp;/g, ' ').trim().toUpperCase() ?? '';
+    return cell.startsWith('ACTIVE') ? 'Active' : cell.startsWith('INACTIVE') ? 'Inactive' : cell.startsWith('OUT') ? 'Out of service' : null;
+}

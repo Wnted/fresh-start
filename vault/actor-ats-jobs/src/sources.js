@@ -1,4 +1,6 @@
 // Public job board feeds of Greenhouse, Ashby, Lever, Recruitee, Workable, Personio, Teamtailor, BambooHR, Pinpoint, JazzHR and Gem -> one common job shape. A reader returns null when the board does not exist.
+import { MAX_MS, readCareerSite } from './careersite.js';
+import { aboutLinks, careerLinks, label, plain, within } from './basic.js';
 const enc = encodeURIComponent;
 const day = (x) => { const d = new Date(x ?? NaN); return Number.isNaN(+d) ? null : d.toISOString().slice(0, 10); };
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', bull: '•', hellip: '…', pound: '£', euro: '€' };
@@ -46,6 +48,17 @@ const pay = (min, max, currency, period) => {
 };
 
 export const READ = {
+    // slug = address of a company's own career site. Only for companies the buyer names; there is no list of them.
+    careersite: async (slug, get, _, { first = () => true, enough } = {}) => {
+        const full = ({ data: j, ...x }) => ({
+            id: `careersite:${slug}:${x.id}`, title: x.title, company: j.org || nice(slug), location: x.location, workplaceType: j.remote ? 'Remote' : j.hybrid ? 'Hybrid' : null, remote: j.remote,
+            department: x.department, employmentType: [...new Set(j.kinds.map((k) => (/^(other|per.?diem|volunteer)$/i.test(k) ? null : kind(k))).filter(Boolean))].join(', ') || null, postedAt: x.postedAt, url: x.url, applyUrl: x.url,
+            more: () => { const d = text(/&lt;\/?(p|div|ul|li|br|h\d|strong|b|span)\b/i.test(j.html ?? '') ? unescape(j.html) : j.html); const v = j.pay?.value; const p = pay(v?.minValue ?? v?.value ?? (typeof v === 'object' ? null : v), v?.maxValue ?? v?.value ?? (typeof v === 'object' ? null : v), j.pay?.currency ?? v?.currency, v?.unitText ?? ''); return { ...NO, ...(p.salaryMin || p.salaryMax ? p : salaryIn(d)), description: d || null }; },
+        });
+        const l = await readCareerSite(slug, (u) => get(u, 'raw'), {}, undefined, MAX_MS, { first, enough: enough && ((x) => enough(full(x))) });
+        const out = l.map(full);
+        out.note = l.note; return out;
+    },
     greenhouse: async (slug, get) => {
         const r = await get(`https://boards-api.greenhouse.io/v1/boards/${enc(slug)}/jobs?content=true`);
         return r?.jobs ? r.jobs.map((j) => {
@@ -258,4 +271,41 @@ export function parseCompany(s, known) {
     const by = (n) => (n ? byKey(known).get(n) ?? [] : []);
     const r = by(w); const host = r.length ? null : hostOf(t);
     return host && !SYSTEM.test(host) ? by(k(siteName(host))) : r; // acme.de, jobs.acme.com
+}
+/** Address typed by the buyer -> host name, or null for a company name or a job board link. */
+export const siteOf = (s) => { const h = /\s/.test(String(s).trim()) ? null : hostOf(s); return h && /\.[a-z][a-z0-9-]+$/i.test(h) && !SYSTEM.test(h) ? h : null; };
+/** One website, several boards with its name (Ramp and RAMP are two companies): the board the website links to, else the one whose address is the website's name, else the largest. */
+export function boardOfSite(boards, linked, host) {
+    const id = (b) => `${b.ats}/${b.slug}`.toLowerCase();
+    if (linked) return boards.find((b) => id(b) === id(linked)) ?? linked;
+    const w = plain(label(host)); const own = boards.filter((b) => plain(b.slug) === w);
+    return [...(own.length ? own : boards)].sort((x, y) => (y.n ?? 0) - (x.n ?? 0))[0];
+}
+/** Do the texts and links of a board (everything read from it goes to see()) mention this website? Then the board is not only a namesake. */
+export function mentions(host) {
+    const own = new RegExp(`[/@.\\s"'>(]${host.replace(/^www\./, '').replace(/\./g, '\\.')}(?![\\w-]|\\.\\w)`, 'i');
+    return { found: false, see(x) { if (!this.found && x) this.found = own.test(typeof x === 'string' ? x : JSON.stringify(x)); } };
+}
+/** Boards of known systems that a page links or embeds and whose name fits the website: other ones may belong to a partner or an investment. */
+export function linkedBoards(html, host) {
+    const w = plain(label(host)); const out = new Map();
+    for (const [u] of html.matchAll(/(?:https?:)?\/\/[^\s"'<>\\]+/g)) {
+        const h = hostOf(u.replace(/^\/\//, 'https://')); if (!h || !SYSTEM.test(h)) continue;
+        for (const b of parseCompany(u.split(/&(?:quot|#0*3[49]|#x2[27]|lt|gt);/i)[0].replace(/&amp;/g, '&'), [])) { const n = plain(b.slug); if (n === w || within(n, w) || within(w, n)) out.set(`${b.ats}/${b.slug}`, b); }
+    }
+    return [...out.values()].slice(0, 1);
+}
+/** Looks on a company's website for its job board, or for the addresses where its own career site may be. page(url) gives {url,html} or null. */
+export async function searchSite(host, page) {
+    const bare = host.replace(/^www\./, ''); const visited = new Set(); const links = []; const about = [];
+    const look = async (u) => { const p = await page(u); if (!p) return null; visited.add(new URL(p.url).hostname); links.push(...careerLinks(p.html, p.url)); if (visited.size === 1 && !about.length) about.push(...aboutLinks(p.html, p.url)); const here = linkedBoards(`${p.url} ${p.html}`, bare); return here[0] ?? null; };
+    const home = await look(`https://${host}`); if (home) return { board: home };
+    const sub = bare.split('.').length > 2 ? [] : ['careers', 'jobs', 'career', 'karriere'].map((x) => `https://${x}.${bare}`);
+    const own = [...new Set(links)].filter((u) => !SYSTEM.test(new URL(u).hostname)).slice(0, 3);
+    for (const b of await Promise.all([...new Set([...own, ...sub, `https://${host}/careers`])].map(look))) if (b) return { board: b };
+    // Career pages often lead on to the real career site: links to addresses not seen yet.
+    const more = new Map(); for (const u of new Set(links)) { const h = new URL(u).hostname; if (!visited.has(h) && !SYSTEM.test(h) && !more.has(h)) more.set(h, u); }
+    for (const b of await Promise.all([...more.values()].slice(0, 4).map(look))) if (b) return { board: b };
+    for (const b of await Promise.all(about.map(look))) if (b) return { board: b };
+    return { hosts: [bare], visited: [...visited] };
 }

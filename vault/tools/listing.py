@@ -5,10 +5,10 @@ import json, os, re
 V = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 L = {
  'actor-ats-jobs': dict(name='career-site-jobs-api', title='Career Site Jobs API: Greenhouse, Ashby, BambooHR & more',
-  seo='Career Site Jobs API: Greenhouse, Ashby & more', desc='Search live jobs from 19,500+ company career sites by title, location, level, salary and remote. Full descriptions, apply links. $2 per 1,000.',
+  seo='Career Site Jobs API: Greenhouse, Ashby & more', desc='Search live jobs from 32,500+ company career sites by title, location, level, salary and remote. Full descriptions, apply links. $2 per 1,000.',
   input={'jobTitles': ['data engineer'], 'locations': ['Germany'], 'maxResults': 100},
   faq=[('Is there a jobs API without a login to each site?', 'Yes. You only need an Apify account. One call searches all the job board systems named above, and you never log in to any of them.'),
-       ('Can I get all open jobs of one company?', 'Yes. Put its name or job board link in **Only these companies** and leave the job titles empty.'),
+       ('Can I get all open jobs of one company?', 'Yes. Put its name, website or job board link in **Only these companies** and leave the job titles empty.'),
        ('Does it read LinkedIn or Indeed?', "No. It reads the companies' own job boards, so the apply links go straight to the employer."),
        ('How fresh are the jobs?', 'They are read during your run.')]),
  'actor-transcribe': dict(name='audio-to-text-transcriber', title='Audio & Video to Text: Podcast Transcription, MP3 to Text, SRT',

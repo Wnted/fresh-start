@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CARGO_TYPES, chunk, coverage, currentPolicy, docket, dot, iso, isCovered, num, passes, renewalDays, states, stillTrue, toLead, places, narrow, mayPass, changed, names, period } from '../src/lib.js';
+import { CARGO_TYPES, chunk, coverage, currentPolicy, docket, dot, iso, isCovered, num, passes, renewalDays, states, stillTrue, toLead, places, pageStatus, mayPass, changed, names, period } from '../src/lib.js';
 const pol = (policy_no, effective_date, max_cov_amount = '750', x = {}) => ({ ins_form_code: 'BMC-91X', policy_no, effective_date, max_cov_amount, ...x }); const T = '20261230';
 test('small helpers', () => {
     assert.equal(iso('20260102'), '2026-01-02'); assert.equal(iso(undefined), null); assert.equal(dot('00123'), '123'); assert.equal(docket('mc-12'), 'MC12'); assert.deepEqual(chunk([1, 2, 3], 2), [[1, 2], [3]]); assert.equal(num(''), null); assert.equal(num('0'), 0); assert.equal(num('x'), null);
@@ -48,7 +48,6 @@ test('places', () => {
     assert.ok(ok('X', 'TX', '75012-3', '750')); assert.ok(!ok('X', 'TX', '17501', '750')); assert.ok(!ok(null, null, null, '750')); assert.ok(!ok(null, null, null, 'Dallas')); assert.ok(passes({}, { places: [] }));
 });
 test('census first: only sure misses are dropped', () => {
-    assert.ok(!narrow({ states: [], places: [], hazmatOnly: false, requirePhone: true })); assert.ok(narrow({ minDrivers: 0 })); assert.ok(narrow({ places: places(['Dallas']) }));
     const e = { usdot_number: '1' }; const c = { phy_state: 'TX', phy_city: 'DALLAS', phy_zip: '75201', power_units: '3' };
     assert.ok(mayPass(e, c, { states: ['TX'], places: places(['Dallas']), requirePhone: true, authorityTypes: ['broker'] }));
     assert.ok(!mayPass(e, c, { states: ['CA'] })); assert.ok(!mayPass(e, c, { places: places(['Houston']) })); assert.ok(!mayPass(e, c, { minPowerUnits: 4 })); assert.ok(!mayPass(e, c, { requireEmail: true }));
@@ -72,4 +71,11 @@ test('company name words', () => {
     const ok = (legalName, dbaName, ...w) => passes({ legalName, dbaName }, { names: names(w) });
     assert.ok(ok('ABC TRUCKING LLC', null, 'truck')); assert.ok(ok('X LLC', "JOE'S HOT-SHOT", 'joes hot shot')); assert.ok(ok('A', null)); assert.ok(ok('BIG ST LOUIS CO', null, 'st louis')); assert.ok(ok('B', 'MOVERS', 'x', 'mover'));
     assert.ok(!ok('REMOVALS INC', null, 'mov')); assert.ok(!ok(null, null, 'a')); assert.ok(!ok('RED', 'CAR', 'red car'));
+});
+test('inactive USDOT numbers', () => {
+    const e = { usdot_number: '1' };
+    assert.ok(!mayPass(e, { status_code: 'I' }, {})); assert.ok(mayPass(e, { status_code: 'I' }, { includeInactive: true })); assert.ok(mayPass(e, { status_code: 'A' }, {})); assert.ok(mayPass(e, undefined, {}));
+    const cell = (s) => `<li><b>INACTIVE</b>: help</li><TH><A class="querylabel" href="x">USDOT Status:</A></TH>\n <TD class="queryfield" valign=top>\n <!--ACTIVE-->  ${s}\n&nbsp;</TD><TH>`;
+    assert.equal(pageStatus(cell('ACTIVE')), 'Active'); assert.equal(pageStatus(cell('INACTIVE')), 'Inactive'); assert.equal(pageStatus(cell('OUT-OF-SERVICE')), 'Out of service');
+    assert.equal(pageStatus('<title>SAFER Web - Company Snapshot RECORD INACTIVE</title>'), 'Inactive'); assert.equal(pageStatus('RECORD NOT FOUND'), null); assert.equal(pageStatus(''), null);
 });

@@ -10,7 +10,7 @@ Most FMCSA lists give you every carrier. This one gives you the carriers for who
 | **Renewal coming up** | Anniversary of the current liability policy falls in your window | Insurance agents |
 
 ## What you get
-Company and DBA name, contact name, email, phone, address, USDOT and MC number, authority type and status, power units, drivers, cargo types, hazmat, interstate or intrastate, insurer, policy number, policy start date, liability limit and the legal minimum. A field is `null` when FMCSA has no value.
+Company and DBA name, contact name, email, phone, address, USDOT and MC number, authority type and status, USDOT status, power units, drivers, cargo types, hazmat, interstate or intrastate, insurer, policy number, policy start date, liability limit and the legal minimum. A field is `null` when FMCSA has no value.
 
 ```json
 {
@@ -29,7 +29,8 @@ Company and DBA name, contact name, email, phone, address, USDOT and MC number, 
   "insurer": "EXAMPLE INSURANCE COMPANY",
   "policyEffective": "2026-02-12",
   "liabilityLimitUsd": 1000000,
-  "authorityStatus": "Active"
+  "authorityStatus": "Active",
+  "usdotStatus": "Active"
 }
 ```
 
@@ -37,6 +38,8 @@ Company and DBA name, contact name, email, phone, address, USDOT and MC number, 
 FMCSA retired its old Licensing & Insurance tables on May 14, 2026, and they no longer change. This Actor reads the **Motus tables that replaced them**, which are updated daily, plus the Company Census File.
 
 Every lead is checked again before it is delivered. A carrier that was reinstated or has bought cover since its suspension is left out, and you are not charged for it.
+
+**Companies with an inactive USDOT number are left out too.** That matters most for lapsed insurance: in a count of 1,198 suspended carriers in December 2026, 4 in 10 had an inactive number. For this signal the Actor also looks at FMCSA's own company page, because the census is some days behind. Want them anyway? Turn on **Also companies with an inactive USDOT number**.
 
 ## Fresh leads every morning
 1. Set your signals, states, cities or ZIP codes, words in the company name, fleet size, number of drivers, cargo types, area of operation or hazmat.
@@ -53,6 +56,7 @@ You pay per lead delivered. Set **Maximum leads** or a maximum cost per run to s
 ## Good to know
 - **Renewal dates are estimates.** FMCSA publishes when a policy started, not when it ends. Trucking policies usually run 12 months, so the anniversary is used.
 - Carriers that operate only within one state, or haul only their own goods, often need no federal authority and do not appear.
+- Many carriers with a pending authority are too new for the census: about 6 in 10 in a count of December 2026. Those leads have name, address and phone, but no email, contact name or fleet size. Turn on **Only with email** to leave them out.
 - Phone and email are what the carrier gave FMCSA.
 - These are public US government records. You are responsible for following the rules on calls, texts and email (TCPA, Do Not Call, CAN-SPAM). This Actor is not affiliated with FMCSA or US DOT.
 

@@ -15,7 +15,7 @@ const PRODUCTS = [
     { dir: 'actor-ats-jobs', memory: 1024, categories: ['JOB_LISTINGS', 'COMPANY_DATA', 'GENERATE_LEADS'], input: { jobTitles: ['account executive'], locations: ['United States'], maxResults: 10 },
         events: { job: ev('Job', 'One open job that matches your search.', 0.002, main), 'companies-searched': ev('100 companies searched', 'Every started 100 companies that were read during the search.', 0.001) } },
     { dir: 'actor-hiring-signals', memory: 1024, categories: ['JOB_LISTINGS', 'COMPANY_DATA', 'GENERATE_LEADS'], input: { companies: ['ramp.com', 'linear.app'] },
-        events: { 'company-report': ev('Company report', 'One company with its open, new and closed roles.', 0.01, main), 'company-unchanged': ev('Unchanged company', 'A company that was checked and had no changes.', 0.002) } },
+        events: { 'company-report': ev('Company report', 'One company with its open, new and closed roles.', 0.01, main), 'company-unchanged': ev('Unchanged company', 'A company that was checked and had no changes.', 0.002), 'large-site-pages': ev('100 more job pages', 'Every started 100 job pages above 400 that are read on a large career site. Only when you raise the limit; pages from earlier runs are free.', 0.005) } },
     { dir: 'actor-carrier-signals', categories: ['GENERATE_LEADS', 'COMPANY_DATA'], input: { signals: ['new_authority'], maxResults: 10 },
         events: { lead: ev('Lead', 'One trucking company that matches your signals and filters.', 0.01, main) } },
     { dir: 'actor-carrier-check', categories: ['COMPANY_DATA', 'GENERATE_LEADS'], input: { carriers: ['MC571435', '80806'] },

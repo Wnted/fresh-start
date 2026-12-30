@@ -4,4 +4,5 @@
 "maxFromDataset":{"title":"Most companies from the dataset","type":"integer","description":"Protects you from paying for a longer list than you wanted.","default":500,"minimum":1,"maximum":20000},
 "keywords":{"title":"Keywords to look for","type":"array","description":"Roles with one of these words in the title or department are listed separately, for example Salesforce or payroll.","editor":"stringList","items":{"type":"string"}},
 "onlyChanges":{"title":"Only report changes","type":"boolean","description":"Leaves out companies whose open roles are the same as last time. Made for daily or weekly schedules. The first run reports all of them.","default":false},
-"includeAllRoles":{"title":"Include every open role","type":"boolean","description":"Adds the full list of open roles to each company. No extra charge.","default":false}}}
+"includeAllRoles":{"title":"Include every open role","type":"boolean","description":"Adds the full list of open roles to each company. No extra charge.","default":false},
+"maxRolesPerSite":{"title":"Most roles per career site","type":"integer","description":"Only for career sites on the company's own address (jobBoard: careersite). Above 400 every started 100 job pages that are read cost a small extra fee. Pages remembered from an earlier run are free.","default":400,"minimum":1,"maximum":5000}}}

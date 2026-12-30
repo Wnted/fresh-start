@@ -1,5 +1,5 @@
 import { Actor, log } from 'apify';
-import { T, ymd, dot, docket, chunk } from './lib.js';
+import { T, ymd, dot, docket, chunk, pageStatus } from './lib.js';
 import { parseId, split, report, snapshot, diff, parseName, core, pattern, rank, fromRow } from './check.js';
 
 await Actor.init();
@@ -7,12 +7,14 @@ const { carriers: raw = [], names = [], matchesPerName = 1, dataset, onlyChanges
 const today = ymd(new Date());
 
 async function soql(id, query) {
-    let last;
+    let last; let old = 0;
     for (let k = 0; k < 12; k++) {
         try {
             const r = await fetch(`https://data.transportation.gov/resource/${id}.json?$query=${encodeURIComponent(query)}`, {
                 headers: appToken ? { 'X-App-Token': appToken } : {}, signal: AbortSignal.timeout(k < 2 ? 25000 : 60000) });
-            if (r.ok) return await r.json();
+            // For some time after the daily update a part of the answers comes from yesterday's copy, with the wrong status. The service marks them.
+            if (r.ok && r.headers.get('x-soda2-data-out-of-date') === 'true' && old < 10) { await r.body?.cancel(); old++; k--; await new Promise((s) => setTimeout(s, 300 + 150 * old)); continue; }
+            if (r.ok) { if (old >= 10) log.warning('US DOT still answers with data from before its last update.'); return await r.json(); }
             last = `HTTP ${r.status} ${(await r.text()).slice(0, 200)}`;
             if (r.status < 500 && r.status !== 429) break;
         } catch (e) { last = e.message; }
@@ -46,6 +48,25 @@ const delivered = new Set(rows.filter((r) => !r.error).map((r) => String(r.usdot
 changed = rows.length - told.size; checked = changed + unchanged.length; missing = told.size;
 const miss = async (input, error) => { if (!told.has(input)) { missing++; await Actor.pushData({ input, found: false, error }); } };
 
+let pageFails = 0;
+async function live(d) {
+    for (let k = 0; k < 2 && pageFails < 6; k++) {
+        try {
+            const r = await fetch(`https://safer.fmcsa.dot.gov/query.asp?searchtype=ANY&query_type=queryCarrierSnapshot&query_param=USDOT&query_string=${d}`, { signal: AbortSignal.timeout(12000) });
+            if (r.ok) { const s = pageStatus(await r.text()); pageFails = 0; return s; }
+        } catch { /* tried again below */ }
+        await new Promise((s) => setTimeout(s, 800));
+    }
+    if (++pageFails === 6) log.warning('The FMCSA company page does not answer. The USDOT status now comes from the census, which can be some days old.');
+    return null;
+}
+/** Four at a time, to be gentle with FMCSA's website. */
+async function liveAll(ids) {
+    const out = new Map(); const todo = [...ids];
+    await Promise.all(Array.from({ length: 4 }, async () => { for (let d; (d = todo.shift());) out.set(d, await live(d)); }));
+    return out;
+}
+
 async function batchRun(batch) {
     const mcs = batch.filter((x) => x.id.docket).map((x) => x.id.docket);
     if (mcs.length) {
@@ -54,20 +75,22 @@ async function batchRun(batch) {
         for (const x of batch) if (x.id.docket) x.id.dot = map.get(x.id.docket);
     }
     const ids = [...new Set(batch.map((x) => x.id.dot).filter(Boolean))];
+    const pages = liveAll(ids);
     const [car, cen, ins] = ids.length ? (await Promise.all([
         soql(T.carrier, `SELECT * WHERE usdot_number in(${inn(ids)}) LIMIT 5000`),
         soql(T.census, `SELECT * WHERE dot_number in(${inn(ids)}) LIMIT 1000`),
         soql(T.insur, `SELECT * WHERE usdot_number in(${inn(ids)}) LIMIT 10000`),
     ])).map((r, n) => group(r, n === 1 ? 'dot_number' : 'usdot_number')) : [new Map(), new Map(), new Map()];
+    const status = await pages;
     for (const { text, id, nameMatch = null, totalMatches = null } of batch) {
         const d = id.dot;
         if (!d || (!car.has(d) && !cen.has(d))) { await miss(text, 'No such number in the FMCSA files.'); continue; }
         if (done.has(d)) { same++; log.info(`${text} is the same carrier as an earlier number (USDOT ${d}): reported once.`); continue; }
         done.add(d);
-        const r = { ...report(text, d, car.get(d) ?? [], cen.get(d)?.[0], ins.get(d) ?? [], today), nameMatch, totalMatches };
+        const old = store ? await store.getValue(`DOT-${d}`) : null;
+        const r = { ...report(text, d, car.get(d) ?? [], cen.get(d)?.[0], ins.get(d) ?? [], today, status.get(d), old?.usdotStatus), nameMatch, totalMatches };
         // The run may have stopped between the paid row and its memory: without this the same change would be sold again next time.
         if (ready.has(d)) { if (store && delivered.has(d)) await store.setValue(`DOT-${d}`, snapshot(r)); continue; }
-        const old = store ? await store.getValue(`DOT-${d}`) : null;
         const changes = diff(old, r);
         let res;
         if (!store || !old || changes.length) { changed++; res = await Actor.pushData({ ...r, changes }, 'carrier-check'); } else res = await Actor.charge({ eventName: 'carrier-unchanged' });

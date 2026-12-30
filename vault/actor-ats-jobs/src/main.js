@@ -15,14 +15,14 @@ const choice = (x, all) => list(x).map((s) => { const k = (y) => plain(y).replac
 const wrong = [];
 const { maxResults = 100, maxCompanies = 500, postedWithinDays = 0, onlyNew = false, includeDescription = true } = input;
 const f = {
-    titles: words(input.jobTitles), exclude: words(input.excludeTitles), locations: list(input.locations), notIn: list(input.excludeLocations), workplace: choice(input.workplaceTypes, ['Remote', 'Hybrid', 'On-site']), kinds: choice(input.employmentTypes, KINDS), levels: choice(input.experienceLevels, LEVELS), withSalary: input.onlyWithSalary ?? false, keywords: words(input.keywords), minSalary: input.minSalary ?? 0,
+    titles: words(input.jobTitles), exclude: words(input.excludeTitles), departments: words(input.departments), locations: list(input.locations), notIn: list(input.excludeLocations), workplace: choice(input.workplaceTypes, ['Remote', 'Hybrid', 'On-site']), kinds: choice(input.employmentTypes, KINDS), levels: choice(input.experienceLevels, LEVELS), withSalary: input.onlyWithSalary ?? false, keywords: words(input.keywords), minSalary: input.minSalary ?? 0,
     since: postedWithinDays > 0 ? new Date(Date.now() - postedWithinDays * 864e5).toISOString().slice(0, 10) : null,
 };
 const systems = choice(input.jobBoards, Object.keys(READ));
 if (wrong.length) await Actor.fail(`Please check your input: ${wrong.join('; ')}`);
 const sleep = (ms) => new Promise((s) => setTimeout(s, ms));
 // Reads per API: Greenhouse and Lever ask for a slow pace, so we keep to it.
-const PACE = { greenhouse: { gap: 450, at: 3 }, lever: { gap: 1100, at: 1 }, ashby: { gap: 0, at: 4 }, recruitee: { gap: 250, at: 3 }, workable: { gap: 1000, at: 2 }, personio: { gap: 400, at: 3 }, pinpoint: { gap: 300, at: 2 }, teamtailor: { gap: 250, at: 3 }, bamboohr: { gap: 200, at: 4 } };
+const PACE = { greenhouse: { gap: 450, at: 3 }, lever: { gap: 1100, at: 1 }, ashby: { gap: 0, at: 4 }, recruitee: { gap: 250, at: 3 }, workable: { gap: 1000, at: 2 }, personio: { gap: 400, at: 3 }, pinpoint: { gap: 300, at: 2 }, teamtailor: { gap: 250, at: 3 }, bamboohr: { gap: 200, at: 4 }, jazzhr: { gap: 250, at: 4 }, gem: { gap: 250, at: 3 } };
 const next = {};
 // A system that keeps answering 429 is read slower, and after 6 refusals in a row its other boards are skipped, so one busy system cannot hold up the run.
 const refused = {}; const busy = new Set();
@@ -71,7 +71,7 @@ if (companies.length) {
         // A pasted list when every part is known or an address, so one unknown company does not lose the others; "Acme, Inc." stays one name.
         const many = names.length > 1 && parts.some((p) => p.length) && parts.every((p, i) => p.length || /^\S+\.[a-z]{2,}(\/\S*)?$/i.test(names[i]));
         for (const [name, b] of many ? names.map((n, i) => [n, parts[i]]) : [[c, whole]]) {
-            if (b.length) boards.push(...b); else unknown.push({ company: name, error: 'Not in the company list. Paste the link of its job board instead (Greenhouse, Lever, Ashby, Recruitee, Workable, Personio, Teamtailor, BambooHR or Pinpoint).' });
+            if (b.length) boards.push(...b); else unknown.push({ company: name, error: 'Not in the company list. Paste the link of its job board instead (Greenhouse, Lever, Ashby, Recruitee, Workable, Personio, Teamtailor, BambooHR, Pinpoint, JazzHR or Gem).' });
         }
     }
     boards = [...new Map(boards.map((b) => [`${b.ats}/${b.slug}`, b])).values()];
@@ -82,7 +82,7 @@ if (companies.length) {
 
 // Memory for "only new": one list of delivered job ids per search.
 const store = onlyNew ? await Actor.openKeyValueStore('career-site-jobs-seen') : null;
-const key = createHash('sha256').update(JSON.stringify([f.titles, f.exclude, f.locations, f.notIn, f.workplace, f.kinds, f.levels, f.withSalary, companies, f.keywords, f.minSalary].map((x) => (Array.isArray(x) ? x.map(plain).sort() : x)))).digest('hex').slice(0, 40);
+const key = createHash('sha256').update(JSON.stringify([f.titles, f.exclude, f.locations, f.notIn, f.workplace, f.kinds, f.levels, f.withSalary, companies, f.keywords, f.minSalary, f.departments].map((x) => (Array.isArray(x) ? x.map(plain).sort() : x)))).digest('hex').slice(0, 40);
 const seen = new Set(store ? (await store.getValue(key)) ?? [] : []);
 const dup = new Set();
 const needText = f.keywords.length || f.minSalary || f.workplace.length || f.kinds.length || f.levels.length || f.withSalary;
@@ -132,6 +132,7 @@ async function one(b) {
             if (!matchesText(j, m, f)) continue;
             j.more = () => m; j.done = true; if (j.late) j.company = b.name ?? j.company;
         }
+        if (b.name && ['ashby', 'lever', 'pinpoint', 'gem'].includes(b.ats)) j.company = b.name; // their APIs give no name
         dup.add(j.id); hits.push(j);
         if (hits.length >= maxResults - found || (maxPerCompany && hits.length >= maxPerCompany)) break;
     }

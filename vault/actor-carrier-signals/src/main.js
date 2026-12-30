@@ -1,10 +1,10 @@
 import { Actor, log } from 'apify';
-import { T, AUTH_SIGNALS, states, ymd, addDays, dot, docket, chunk, renewalDays, currentPolicy, isCovered, stillTrue, passes, toLead } from './lib.js';
+import { T, AUTH_SIGNALS, states, places, ymd, addDays, dot, docket, chunk, renewalDays, currentPolicy, isCovered, stillTrue, passes, narrow, mayPass, toLead } from './lib.js';
 
 await Actor.init();
 const i = (await Actor.getInput()) ?? {};
 const { signals = ['new_authority'], daysBack = 7, renewalFromDays = 30, renewalToDays = 45, maxResults = 100, onlyNew = false, appToken } = i;
-const st = states(i.states); const f = { ...i, states: st.ok };
+const st = states(i.states); const f = { ...i, states: st.ok, places: places(i.places) };
 // Without this a typing error would give leads from every state, or none.
 if (st.bad.length) await Actor.exit(`Unknown state: ${st.bad.join(', ')}. Use two-letter codes, for example TX.`, { exitCode: 1 });
 if (renewalToDays < renewalFromDays) await Actor.exit('renewalToDays must be equal to or greater than renewalFromDays.', { exitCode: 1 });
@@ -16,7 +16,7 @@ async function soql(id, query) {
     for (let k = 0; k < 12; k++) {
         try {
             const r = await fetch(`https://data.transportation.gov/resource/${id}.json?$query=${encodeURIComponent(query)}`, {
-                headers: appToken ? { 'X-App-Token': appToken } : {}, signal: AbortSignal.timeout(60000) });
+                headers: appToken ? { 'X-App-Token': appToken } : {}, signal: AbortSignal.timeout(k < 2 ? 25000 : 60000) });
             if (r.ok) return await r.json();
             last = `HTTP ${r.status} ${(await r.text()).slice(0, 200)}`;
             if (r.status < 500 && r.status !== 429) break;
@@ -36,9 +36,27 @@ async function* events(signal) {
         } else {
             rows = await soql(T.hist, `SELECT docket_number,usdot_number,op_auth_type,op_auth_status,reason,status_change_date WHERE ${AUTH_SIGNALS[signal].where} AND status_change_date>='${ymd(addDays(now, -daysBack))}' ORDER BY status_change_date DESC,usdot_number,docket_number,op_auth_type LIMIT ${PAGE} OFFSET ${o}`);
         }
-        yield* chunk(rows, 150);
+        yield* chunk(rows, 300);
         if (rows.length < PAGE) return;
     }
+}
+// The census has the address, fleet and contact data, so carriers outside the buyer's filters are dropped before the other two tables are asked.
+const wanted = narrow(f);
+async function* candidates(signal) {
+    let hold = []; const cen = new Map();
+    for await (const batch of events(signal)) {
+        const ids = [...new Set(batch.map((e) => dot(e.usdot_number)).filter((d) => /^\d+$/.test(d)))];
+        if (!ids.length) continue;
+        const found = group(await soql(T.census, `SELECT * WHERE dot_number in(${ids.map((d) => `'${d}'`).join(',')}) LIMIT 1000`), 'dot_number');
+        for (const e of batch) {
+            const d = dot(e.usdot_number); const c = found.get(d)?.[0];
+            if (!/^\d+$/.test(d) || done.has(`${signal}:${d}`) || (wanted && !mayPass(e, c, f))) continue;
+            hold.push(e); cen.set(d, c);
+        }
+        while (hold.length >= 150) yield [hold.splice(0, 150), cen];
+        if (!hold.length) cen.clear();
+    }
+    if (hold.length) yield [hold, cen];
 }
 const group = (rows, k) => Map.groupBy(rows, (r) => dot(r[k]));
 
@@ -58,15 +76,13 @@ Actor.on('persistState', remember); Actor.on('aborting', remember);
 
 async function run(signal) {
     const days = signal === 'insurance_renewal' ? renewalDays(now, renewalFromDays, renewalToDays) : null;
-    for await (const batch of events(signal)) {
-        const ids = [...new Set(batch.map((e) => dot(e.usdot_number)).filter((d) => /^\d+$/.test(d)))];
-        if (!ids.length) continue;
+    for await (const [batch, cen] of candidates(signal)) {
+        const ids = [...new Set(batch.map((e) => dot(e.usdot_number)))];
         const list = ids.map((d) => `'${d}'`).join(',');
-        const [car, cen, ins] = (await Promise.all([
+        const [car, ins] = (await Promise.all([
             soql(T.carrier, `SELECT * WHERE usdot_number in(${list}) LIMIT 5000`),
-            soql(T.census, `SELECT * WHERE dot_number in(${list}) LIMIT 1000`),
             soql(T.insur, `SELECT * WHERE usdot_number in(${list}) LIMIT 10000`),
-        ])).map((r, n) => group(r, n === 1 ? 'dot_number' : 'usdot_number'));
+        ])).map((r) => group(r, 'usdot_number'));
         for (const e of batch) {
             const d = dot(e.usdot_number); const cs = car.get(d) ?? [];
             const policy = currentPolicy(ins.get(d) ?? [], today);
@@ -81,7 +97,7 @@ async function run(signal) {
                 carrier = cs.find((c) => docket(c.docket_number) === docket(e.docket_number) && c.op_auth_type === e.op_auth_type);
                 if (signal === 'insurance_suspended' && isCovered(ins.get(d) ?? [], Number(carrier.min_cov_amount) || 0, today)) continue;
             }
-            const lead = toLead(signal, e, carrier, cen.get(d)?.[0], policy, renews, today);
+            const lead = toLead(signal, e, carrier, cen.get(d), policy, renews, today);
             const key = `${signal}:${d}`;
             const seenKey = `${key}:${lead.signalDate}`;
             if (done.has(key) || seen.has(seenKey) || !passes(lead, f)) continue;

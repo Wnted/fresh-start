@@ -1,4 +1,7 @@
-{"title":"Carriers to check","type":"object","schemaVersion":1,"required":["carriers"],"properties":{
+{"title":"Carriers to check","type":"object","schemaVersion":1,"properties":{
 "carriers":{"title":"USDOT or MC numbers","type":"array","description":"One per line, for example 2217388, MC571435 or FF10074.","editor":"stringList","prefill":["MC571435","80806"],"items":{"type":"string"}},
+"names":{"title":"Company names","type":"array","description":"One per line, for example Landstar Ranger. Add a state to narrow it down: Landstar Ranger, FL (for Colorado write the full word). Finds legal and trade names that are the same or begin with your text.","editor":"stringList","items":{"type":"string"}},
+"matchesPerName":{"title":"Carriers per name","type":"integer","description":"Many carriers share a name. The best matches come first: same name, then active, then most trucks. Each carrier reported is charged.","default":1,"minimum":1,"maximum":50},
+"dataset":{"title":"Dataset with numbers","type":"string","description":"Checks the carriers in the results of another run, for example of a load board or lead scraper. It reads fields such as usdotNumber, dotNumber, mcNumber or docketNumber.","editor":"resourcePicker","resourceType":"dataset","resourcePermissions":["READ"]},
 "onlyChanges":{"title":"Only report changes","type":"boolean","description":"Remembers each carrier in your account. The first run reports all of them, later runs only those that changed. Made for daily schedules.","default":false},
 "appToken":{"title":"Socrata app token (optional)","type":"string","description":"Your own free token from data.transportation.gov, for faster large runs.","editor":"textfield","isSecret":true}}}

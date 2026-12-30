@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 T=os.environ.get("TMPDIR",".")+"/cc"; os.makedirs(T,exist_ok=True)
 IDX=sys.argv[1] if len(sys.argv)>1 else "CC-MAIN-2026-51"
 B=f"https://data.commoncrawl.org/cc-index/collections/{IDX}/indexes/"
-H=[("greenhouse","io,greenhouse,boards)/"),("greenhouse","io,greenhouse,job-boards)/"),("lever","co,lever,jobs)/"),("ashby","com,ashbyhq,jobs)/"),("workable","com,workable,apply)/"),("recruitee","com,recruitee,"),("personio","de,personio,jobs,"),("personio","com,personio,jobs,"),("pinpoint","com,pinpointhq,"),("teamtailor","com,teamtailor,"),("bamboohr","com,bamboohr,")]
+H=[("greenhouse","io,greenhouse,boards)/"),("greenhouse","io,greenhouse,job-boards)/"),("lever","co,lever,jobs)/"),("levereu","co,lever,eu,jobs)/"),("ashby","com,ashbyhq,jobs)/"),("workable","com,workable,apply)/"),("recruitee","com,recruitee,"),("personio","de,personio,jobs,"),("personio","com,personio,jobs,"),("pinpoint","com,pinpointhq,"),("teamtailor","com,teamtailor,"),("bamboohr","com,bamboohr,"),("gem","com,gem,jobs)/")]
 SUB={"recruitee","personio","pinpoint","teamtailor","bamboohr"} # company = subdomain
 if len(sys.argv)>2: H=[h for h in H if h[0] in sys.argv[2:]]
 def rng(f,a,n):

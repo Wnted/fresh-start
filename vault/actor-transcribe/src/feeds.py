@@ -1,5 +1,6 @@
 """Podcast feeds and Apple Podcasts links -> episodes. Only the standard library."""
 import collections, html, html.entities, json, os, re, urllib.parse, urllib.request
+from datetime import date as day, timedelta
 import xml.etree.ElementTree as ET
 from email.message import Message
 from email.utils import parsedate_to_datetime
@@ -122,9 +123,67 @@ def load(link):
     except ET.ParseError: raise ValueError('This link is not a podcast RSS feed. Paste the RSS feed or the Apple Podcasts link of the show') from None
 
 
-def pick(episodes, seen, words, limit):
-    """seen = None on the first run. Returns (episodes to do, ids to remember right away)."""
-    fit = [e for e in episodes if not words or any(w.lower() in (e['title'] or '').lower() for w in words)]
+def since(s, today=None):
+    """'2026-05-01' or '7 days' -> the first date that counts (YYYY-MM-DD), None when empty."""
+    s = str(s or '').strip().lower()
+    if not s: return None
+    m = re.fullmatch(r'(\d{1,4})\s*(day|week|month|year)s?(\s+ago)?', s)
+    try: return ((today or day.today()) - timedelta(int(m[1]) * dict(day=1, week=7, month=30, year=365)[m[2]]) if m else day.fromisoformat(s[:10])).isoformat()
+    except (ValueError, OverflowError): raise ValueError('Write the date as 2026-05-01 or as a time such as 7 days') from None
+
+
+SOUND = r'(?i)\.(mp3|m4a|m4b|aac|wav|ogg|oga|opus|flac|wma|aiff?|amr|mp4|m4v|mov|webm|mkv|avi|mpe?g|3gp)$'
+OTHER = r'(?i)\.(jpe?g|png|gif|webp|avif|heic|svg|pdf|html?|php|json|xml|txt|srt|vtt|m3u8|mpd|zip)$'
+# The names popular scrapers use (looked up in 116 Store pages, 2026-12-30), best first.
+MEDIA = ['audiourl', 'audiodownloadurl', 'audiosrc', 'audio', 'enclosureurl', 'enclosure', 'recordingurl', 'videourl', 'videourls', 'videodownloadurl', 'videoplayurl', 'videosdurl', 'videohdurl', 'downloadaddr', 'originaldownloadaddr', 'playaddr', 'playurl', 'sourcevideourl', 'videosrc', 'video', 'mediaurls', 'mediaurl', 'downloadurl', 'downloadurlhd', 'downloadlink', 'fileurl']
+PAGE = ['webvideourl', 'videoweburl', 'episodeurl', 'posturl', 'pageurl', 'permalink', 'sourceurl', 'url', 'link', 'inputurl']
+# Pages of sites with a player: scrapers often call them videoUrl, but there is no file behind them.
+SITES = r'(?:(?:www|m|music|mobile)\.)?(?:youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|fb\.watch|vimeo\.com|x\.com|twitter\.com|linkedin\.com|reddit\.com|twitch\.tv)|(?:open|podcasters)\.spotify\.com|podcasts\.apple\.com|v[mt]\.tiktok\.com'
+
+
+def links(x, key='', depth=0):
+    """Every link in a row as (field name, link), also inside lists and nested fields."""
+    if isinstance(x, str):
+        if re.match(r'https?://[^/\s]+\S*$', x.strip()): yield key, x.strip()
+    elif depth < 5:
+        for k, v in x.items() if isinstance(x, dict) else [(key, v) for v in x] if isinstance(x, list) else []:
+            # {"audio": {"url": ...}} counts as the field audio
+            k = re.sub(r'[^a-z]', '', str(k).lower())
+            if k.startswith('music') or 'preview' in k: continue  # the song under a TikTok video and 30-second samples
+            yield from links(v, key if key in MEDIA and k in ('url', 'src', 'href') else k, depth + 1)
+
+
+def from_row(row):
+    """A row of another scraper's dataset -> dict(audio, page, title), or None without a link to a sound or video file."""
+    if not isinstance(row, dict): return None
+    path = lambda u: urllib.parse.urlsplit(u).path; found = []
+    for k, u in links(row):
+        try: p, host = path(u), urllib.parse.urlsplit(u).hostname or ''
+        except ValueError: continue
+        ok = re.search(SOUND, p)
+        if not ok and (k not in MEDIA or re.search(OTHER, p) or re.fullmatch(SITES, host)): continue
+        found.append((MEDIA.index(k) if k in MEDIA else len(MEDIA), u))
+    if not found: return None
+    audio = min(found, key=lambda x: x[0])[1]
+    low = {re.sub(r'[^a-z]', '', str(k).lower()): v for k, v in row.items()}; text = lambda ks: next((str(low[k]).strip() for k in ks if isinstance(low.get(k), str) and low[k].strip()), None)
+    page = next((low[k].strip() for k in PAGE if isinstance(low.get(k), str) and re.match(r'https?://', low[k].strip()) and low[k].strip() != audio), None)
+    title = text(['title', 'name', 'episodetitle', 'caption', 'text', 'description'])
+    return dict(audio=audio, page=page, title=title and title.splitlines()[0][:200])
+
+
+def from_rows(rows):
+    """All usable rows, each file once, with the key that says whether it was transcribed before: the page of the row, because the
+    links of the files are often signed and new on every scrape. Rows that share one page are told apart by the path of the file."""
+    out = {}
+    for x in filter(None, map(from_row, rows)): out.setdefault(x['audio'], x)
+    n = collections.Counter(x['page'] for x in out.values())
+    for x in out.values(): x['key'] = x['audio'] if not x['page'] else x['page'] if n[x['page']] == 1 else x['page'] + ' ' + urllib.parse.urlsplit(x['audio']).path
+    return list(out.values())
+
+
+def pick(episodes, seen, words, limit, start=None):
+    """seen = None on the first run, start = first date that counts. Returns (episodes to do, ids to remember right away)."""
+    fit = [e for e in episodes if (not words or any(w.lower() in (e['title'] or '').lower() for w in words)) and (not start or (e['publishedAt'] or '') >= start)]
     todo = [e for e in fit if seen is None or e['id'] not in seen][:limit]
     ids = {e['id'] for e in todo}
     # First run: everything older counts as known, so later runs bring only really new episodes.

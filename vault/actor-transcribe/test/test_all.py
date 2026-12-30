@@ -27,6 +27,29 @@ class T(unittest.TestCase):
         todo, old = feeds.pick(E('c', 'b', 'a'), None, [], 1); self.assertEqual([e['id'] for e in todo], ['c']); self.assertEqual(old, ['b', 'a'])
         todo, old = feeds.pick(E('e', 'd', 'c', 'b', 'a'), ['b', 'a', 'c'], [], 1); self.assertEqual([e['id'] for e in todo], ['e']); self.assertEqual(old, [])
         self.assertEqual(feeds.pick(E('c', 'b'), None, ['EP B'], 5)[0][0]['id'], 'b')
+    def test_since(self):
+        from datetime import date
+        d = date(2026, 12, 30); self.assertEqual([feeds.since(x, d) for x in ('', None, '2026-05-01', '2026-05-01T10:00:00Z', '7 days', '1 Week ago', '2 months')], [None, None, '2026-05-01', '2026-05-01', '2026-12-23', '2026-12-23', '2026-10-31'])
+        for x in ('soon', '2026-13-01', '9999 years', '7'): self.assertRaises(ValueError, feeds.since, x, d)
+        e = [dict(id=i, title=i, publishedAt=p) for i, p in (('c', '2026-12-29'), ('b', None), ('a', '2026-01-01'))]; todo, old = feeds.pick(e, None, [], 9, '2026-12-01'); self.assertEqual(([x['id'] for x in todo], old), (['c'], ['b', 'a']))
+    def test_rows(self):
+        g = lambda **r: (feeds.from_row(r) or {}).get('audio'); M = 'https://cdn.x.com/v/1.mp4?sig=%s'
+        self.assertEqual(feeds.from_row(dict(url='https://www.instagram.com/p/a/', caption='Hi\nyou', displayUrl='https://cdn.x.com/1.jpg', videoUrl=M % 1)), dict(audio=M % 1, page='https://www.instagram.com/p/a/', title='Hi'))
+        self.assertEqual(g(webVideoUrl='https://www.tiktok.com/@a/video/1', videoMeta=dict(coverUrl='https://p16.tiktokcdn.com/x', downloadAddr='https://v16-webapp.tiktok.com/abc/?a=1')), 'https://v16-webapp.tiktok.com/abc/?a=1')
+        self.assertEqual(g(mediaUrls=['https://api.apify.com/v2/key-value-stores/k/records/video-1']), 'https://api.apify.com/v2/key-value-stores/k/records/video-1')
+        self.assertEqual(g(audio=dict(url='https://y.com/play?id=3', size=4)), 'https://y.com/play?id=3'); self.assertEqual(g(note='https://x.com/a.MP3'), 'https://x.com/a.MP3'); self.assertEqual(g(videoUrl=M % 1, audioUrl='https://x.com/a.mp3'), 'https://x.com/a.mp3')
+        for r in (dict(videoUrl='https://www.youtube.com/watch?v=1', url='https://youtu.be/1'), dict(videoUrl='https://x.com/a.m3u8'), dict(mediaUrls=['https://x.com/a.jpg']), dict(url='https://x.com/page', image='https://x.com/a.png'), dict(text='see https://x.com/a.mp3 now'), dict(videoUrl='http://[bad/a.mp4'), {}): self.assertIsNone(g(**r), r)
+        self.assertIsNone(feeds.from_row('x')); T = 'https://v16-webapp-prime.tiktok.com/video/tos/'
+        self.assertEqual(g(musicMeta=dict(playUrl=T + 'song'), videoMeta=dict(playUrl=T + 'video')), T + 'video'); self.assertIsNone(g(audioPreviewUrl='https://p.scdn.co/mp3-preview/a.mp3', musicMeta=dict(playUrl=T + 'song')))
+        self.assertEqual(g(snapshot=dict(videos=[dict(video_hd_url='https://v.fbcdn.net/hd', video_sd_url='https://v.fbcdn.net/sd', video_preview_image_url='https://v.fbcdn.net/i')])), 'https://v.fbcdn.net/sd')
+        k = lambda *rows: [x['key'] for x in feeds.from_rows(rows)]; P = 'https://x.com/p'
+        self.assertEqual(k(dict(url=P, videoUrl=M % 1), dict(url=P + '2', videoUrl=M % 2), {}), [P, P + '2']); self.assertEqual(k(dict(videoUrl=M % 1), dict(videoUrl=M % 1)), [M % 1])
+        self.assertEqual(k(dict(url=P, audioUrl='https://y.com/a.mp3?s=1'), dict(url=P, audioUrl='https://y.com/b.mp3?s=1')), [P + ' /a.mp3', P + ' /b.mp3'])
+    def test_maximum_of_speakers(self):
+        try: import numpy as np, speakers as S
+        except ImportError: self.skipTest('needs the packages')
+        r = np.random.default_rng(5); V = S.unit(r.normal(size=(4, 64))); who = [0] * 90 + [1] * 60 + [2] * 40 + [3] * 6; E = V[who] + r.normal(size=(len(who), 64)) * 0.03; n = lambda c: len(set(S.at_most(E, c)))
+        self.assertEqual([n(c) for c in (1, 2, 3, 4, 9)], [1, 2, 3, 4, 4]); self.assertEqual(len(set(zip(who[:190], S.at_most(E, 3)))), 3); self.assertEqual(len(set(S.at_most(V[[0] * 9], 3))), 1)
     def test_foreign(self):
         self.assertEqual(text.foreign('because he come to intuir that é um mapa', 'pt'), 4); self.assertEqual(text.foreign('Dat is van de IT-afdeling, hij was er', 'nl'), 0); self.assertEqual(text.foreign('E percebe que está diante do mapa', 'pt'), 0)
     def test_rejoin(self):

@@ -1,6 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { BOARDS, boardUrl, careerLinks, findBoard, ownSite, workdayDate } from '../src/boards.js';
-import { fits, namedBoard, ownBoard, parseInput, resolve, split } from '../src/resolve.js';
+import { byName, nameIndex, plainName } from '../src/names.js';
+import { fits, fromRow, named, namedBoard, ownBoard, parseInput, resolve, split } from '../src/resolve.js';
 import { analyse, isLeader, team } from '../src/signals.js';
 const from = (o) => async (u) => o[u] ?? null;
 test('finds boards in links and pages', () => {
@@ -111,4 +112,25 @@ test('Recruitee on the company\'s own address, also with another ending', async 
     assert.equal((await r('acme.de', 'https://jobs.other.com/')).board, null); assert.equal((await r('abc.de', 'https://jobs.abc.com/')).board, null);
     assert.equal(ownSite('https://www.acme.com', '<img src="https://careers.recruiteecdn.com/x.png">'), null);
     const j = await BOARDS.recruitee('jobs.acme.com', from({ 'https://jobs.acme.com/api/offers/': { offers: [{ id: 1, title: 'Cook', careers_url: 'https://jobs.acme.com/o/cook' }] } })); assert.equal(j[0].title, 'Cook');
+});
+test('dataset rows', () => {
+    for (const [r, o] of [[{ website: 'https://www.acme.com/about' }, 'https://www.acme.com/about'], [{ title: 'A', url: 'https://www.google.com/maps/place/x', website: 'acme.com' }, 'acme.com'], [{ url: 'https://www.linkedin.com/company/acme' }, null], [{ company: 'Acme', url: 'https://uk.linkedin.com/jobs/1' }, null],
+        [{ company: { name: 'A', domain: 'acme.io' } }, 'acme.io'], [{ 'Company Website': 'acme.co.uk' }, 'acme.co.uk'], [{ url: 'https://jobs.lever.co/palantir' }, 'https://jobs.lever.co/palantir'], [{ website: '', domain: 'netflix.com' }, 'netflix.com'], [{ website: 'none' }, null], [{ website: 'https://maps.google.co.uk/x' }, null], [{}, null], [null, null]]) assert.equal(fromRow(r), o, JSON.stringify(r));
+});
+test('company names: exact, one board only', () => {
+    for (const n of ['Acme, Inc.', 'ACME', 'Acme GmbH', 'Acme B.V.', 'Ac-me Ltd']) assert.equal(plainName(n), 'acme', n);
+    assert.equal(plainName('Café & Co.'), 'cafe&'.replace('&', 'and')); assert.equal(plainName('Inc.'), 'inc');
+    const m = nameIndex({ greenhouse: [['acme1', 'Acme, Inc.'], ['two', 'Twice']], ashby: [['linear'], ['twice']] }); const find = (s) => byName(s, m);
+    assert.deepEqual(named('Acme', find), { text: 'Acme', board: { ats: 'greenhouse', slug: 'acme1', eu: false }, matchedName: 'Acme, Inc.' });
+    assert.equal(named('Linear', find).matchedName, 'linear'); assert.match(named('Twice', find).error, /boards\.greenhouse\.io\/two , https:\/\/jobs\.ashbyhq\.com\/twice/);
+    assert.deepEqual(named('Olx', (t) => byName(t, nameIndex({ lever: [['eu:olx', 'OLX']] }))).board, { ats: 'lever', slug: 'olx', eu: true });
+    for (const n of ['Acm', 'Acme Health', '', '?']) assert.match(named(n, find).error, /No known/);
+    assert.equal(parseInput('OOS Management Corp').board.slug, 'oosmanagementcorp'); assert.ok(parseInput('No Such Company 123').error); assert.equal(parseInput('ramp.com').host, 'ramp.com');
+});
+test('JazzHR and Gem boards', async () => {
+    const { BOARDS: B, findBoard: find, boardUrl: url } = await import('../src/boards.js');
+    const l = await B.jazzhr('x', async () => `resumator<li class="list-group-item"><a href="https://x.applytojob.com/apply/Ab1/Sales-Rep"> Sales &amp; Rep </a><ul><li><i class='fa fa-map-marker'></i>Austin, TX</li></ul></li>`);
+    assert.deepEqual(l, [{ id: 'Ab1', title: 'Sales & Rep', department: null, location: 'Austin, TX', url: 'https://x.applytojob.com/apply/Ab1/Sales-Rep', postedAt: null }]); assert.equal(await B.jazzhr('x', async () => '<html>'), null);
+    const [g] = await B.gem('x', async () => [{ id: 1, title: 'T', departments: [{ name: 'D' }], first_published_at: '2026-06-04T02:17:41Z' }]); assert.deepEqual([g.department, g.postedAt], ['D', '2026-06-04']);
+    assert.equal(url(find('see https://x.applytojob.com/apply/Ab1')), 'https://x.applytojob.com/apply'); assert.equal(url(find('https://jobs.gem.com/felix/q')), 'https://jobs.gem.com/felix');
 });

@@ -32,6 +32,7 @@ test('salary', () => {
 test('text', () => assert.equal(text('<p>A &amp; B</p><ul><li>one</li><li>two</li></ul>'), 'A & B\n\n- one\n- two'));
 test('rank puts fitting boards first', () => {
     const ix = { words: ['engineer', 'nurse', 'paris'], boards: [['big', null, 400, 1, [1], []], ['fit', null, 3, 1, [0], [2]]] };
+    { const [b] = rank({ words: ['x'], boards: [['eu:olx', 'OLX', 5, 1, [0], []]] }, 'lever', { titles: [], locations: [] }); assert.equal(b.slug, 'olx'); assert.equal(b.eu, true); }
     assert.equal(rank(ix, 'ashby', { titles: ['engineer'], locations: ['Paris'] })[0].slug, 'fit'); assert.equal(rank(ix, 'ashby', { titles: [], locations: [] })[0].slug, 'big'); assert.equal(rank({ words: ['nurse', 'niederlande'], boards: [['big', null, 400, 1, [0], []], ['nl', null, 3, 1, [0], [1]]] }, 'ashby', { titles: ['nurse'], locations: ['NL'] })[0].slug, 'nl');
 });
 test('companies', () => {
@@ -112,4 +113,20 @@ test('filters on what the text says', () => {
     assert.deepEqual([m.workplaceType, m.employmentType, m.seniority, m.yearsOfExperience, m.remote], ['Hybrid', 'Full-time', 'Senior', 5, false]);
     for (const [f, r] of [[{ workplace: ['Hybrid'] }, true], [{ workplace: ['Remote'] }, false], [{ kinds: ['Full-time'] }, true], [{ kinds: ['Contract'] }, false], [{ levels: ['Senior', 'Lead'] }, true], [{ levels: ['Entry'] }, false], [{ withSalary: true }, false]]) assert.equal(matches(j, { ...F, ...f }) && matchesText(j, m, f), r, JSON.stringify(f));
     assert.ok(!matches(j, { ...F, notIn: ['India'] })); assert.ok(matches(j, { ...F, notIn: ['Germany'] })); assert.ok(!matches({ ...j, employmentType: 'Part-time' }, { ...F, kinds: ['Full-time'] }));
+});
+test('departments', () => {
+    const f = (departments) => ({ titles: [], exclude: [], locations: [], departments }); const j = (department) => ({ title: 'X', department });
+    for (const [d, w, o] of [['Sales & Marketing', ['sales'], true], ['Engineering', ['Sales', 'engineering'], true], ['Presales', ['sales'], false], [null, ['sales'], false], [null, [], true], ['Data Science', ['science data'], true], ['Data', ['data science'], false]]) assert.equal(matches(j(d), f(w)), o, `${d} ${w}`);
+});
+test('JazzHR pages and Gem', async () => {
+    const list = `<title>X &amp; Y - Career Page</title><script>"resumator"</script><ul><li class="list-group-item"><h3><a href="https://x.applytojob.com/apply/Ab1/Sales-Rep"> Sales Rep </a></h3><ul><li><i class='fa fa-map-marker'></i>Austin, TX</li><li><i class='fa fa-sitemap'></i>Sales</li></ul></li><li class="list-group-item"><a href="https://x.applytojob.com/apply/Cd2/Nurse">Nurse (Remote)</a></li></ul>`;
+    const page = `<div class="job-attributes-container"><div><i class='fa fa-clock-o'></i>Contracted </div></div><div class='col description' id="job-description"><div>Pay $20 - $25 per hour</div><p>End</p></div><div>Apply here</div>`;
+    const l = await READ.jazzhr('x', async (u) => (/Ab1/.test(u) ? page : /Cd2/.test(u) ? '<html>' : list));
+    assert.deepEqual(l.map((j) => [j.id, j.title, j.company, j.location, j.department, j.remote]), [['jazzhr:Ab1', 'Sales Rep', 'X & Y', 'Austin, TX', 'Sales', false], ['jazzhr:Cd2', 'Nurse (Remote)', 'X & Y', null, null, true]]);
+    const m = await l[0].more(); assert.equal(m.description, 'Pay $20 - $25 per hour\nEnd'); assert.deepEqual([m.salaryMax, m.salaryPeriod, m.employmentType], [25, 'hour', 'Contract']);
+    await assert.rejects(l[1].more()); assert.equal(await READ.jazzhr('x', async () => '<html>'), null);
+    assert.ok(!matches(l[0], { titles: [], exclude: [], locations: [], since: '2026-01-01' })); // no date: not read in vain
+    const [g] = await READ.gem('x-y', async () => [{ id: 'q', title: 'T ', location: { name: 'Paris' }, offices: [{ location: { name: 'Paris' } }], location_type: 'hybrid', employment_type: 'full_time', first_published_at: '2026-06-04T02:17:41Z', content: '<p>a</p>', absolute_url: 'u' }]);
+    assert.deepEqual([g.title, g.location, g.workplaceType, g.employmentType, g.postedAt, g.more().description], ['T', 'Paris', 'Hybrid', 'Full-time', '2026-06-04', 'a']);
+    assert.deepEqual(parseCompany('https://jobs.gem.com/felix/am9', []), [{ ats: 'gem', slug: 'felix' }]); assert.deepEqual(parseCompany('https://x.applytojob.com/apply/Ab1', []), [{ ats: 'jazzhr', slug: 'x' }]);
 });

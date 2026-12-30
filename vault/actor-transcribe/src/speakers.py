@@ -67,6 +67,16 @@ def group(E, far=FAR, least=3.0, most=2500):
     return (X @ C.T).argmax(1)
 
 
+def at_most(E, count):
+    """The same with a highest number of people: the two voices that are hardest to tell apart become one, until it fits. A small distance between big groups says more than one between small groups.
+    Never more voices than were found: people who were missed hardly speak, and looking for them tore other voices apart (tested, see NOTES.md)."""
+    X = unit(np.asarray(E, dtype=np.float32)); l = np.unique(group(E), return_inverse=True)[1]
+    while l.max() + 1 > count:
+        n = np.bincount(l); _, i, j = min((separation(X[l == i], X[l == j]) * min(n[i], n[j]) ** 0.5, i, j) for i in range(len(n)) for j in range(i))
+        l = np.unique(np.where(l == i, j, l), return_inverse=True)[1]
+    return l
+
+
 def label(words, win, who):
     """Speaker per word: the nearest window, then a sentence that is mostly one voice goes to that voice. Numbered by first appearance."""
     if not words: return []
@@ -95,6 +105,8 @@ class Voices:
         try: s = x.create_stream(); s.accept_waveform(RATE, pcm[a:b].astype(np.float32) / 32768); s.input_finished(); return x.compute(s)
         finally: self.free.put(x)
 
-    def label(self, pcm, parts, words):
+    def label(self, pcm, parts, words, count=0):
+        """count = highest number of people, 0 when not known."""
         win = windows(parts)
-        return label(words, win, group(list(self.pool.map(lambda w: self.print(pcm, *w), win)))) if win and words else [1] * len(words)
+        if not win or not words or count == 1: return [1] * len(words)
+        E = list(self.pool.map(lambda w: self.print(pcm, *w), win)); return label(words, win, at_most(E, count) if count else group(E))

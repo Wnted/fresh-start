@@ -1,266 +1,273 @@
 {
-    "actorSpecification": 1,
-    "name": "trucking-insurance-leads-fmcsa",
-    "title": "Trucking Leads: New MC Authority & Insurance Renewals (FMCSA)",
-    "description": "Trucking companies that need to buy now: new and pending MC authority, authority suspended for lapsed insurance, and policies coming up for renewal. Email, phone, fleet size, insurer. Live FMCSA Motus data, updated daily.",
-    "version": "1.0",
-    "buildTag": "latest",
-    "input": "./input_schema.json",
-    "dockerfile": "../Dockerfile",
-    "readme": "../README.md",
-    "storages": {
-        "dataset": {
-            "actorSpecification": 1,
-            "views": {
-                "leads": {
-                    "title": "Leads",
-                    "transformation": {
-                        "fields": [
-                            "signal",
-                            "signalDate",
-                            "legalName",
-                            "contactName",
-                            "email",
-                            "phone",
-                            "state",
-                            "powerUnits",
-                            "insurer",
-                            "authorityStatus",
-                            "usdotNumber",
-                            "docketNumber"
-                        ]
-                    },
-                    "display": {
-                        "component": "table"
-                    }
-                }
-            },
-            "fields": {
-                "$schema": "http://json-schema.org/draft-07/schema#",
-                "type": "object",
-                "properties": {
-                    "signal": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "new_authority, pending_authority, insurance_suspended or insurance_renewal."
-                    },
-                    "signalDate": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Date of the signal (YYYY-MM-DD)."
-                    },
-                    "signalDetail": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "What happened."
-                    },
-                    "usdotNumber": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "USDOT number."
-                    },
-                    "legalName": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Legal name of the carrier."
-                    },
-                    "dbaName": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Trade name (doing business as)."
-                    },
-                    "docketNumber": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "MC, FF or MX number."
-                    },
-                    "contactName": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Company officer on the FMCSA registration."
-                    },
-                    "phone": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Phone number on file."
-                    },
-                    "email": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Email address on file."
-                    },
-                    "street": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Physical street address."
-                    },
-                    "city": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "City."
-                    },
-                    "state": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Two-letter state code."
-                    },
-                    "zip": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "ZIP code."
-                    },
-                    "cellPhone": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Cell phone on file."
-                    },
-                    "authorityType": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Type of operating authority."
-                    },
-                    "authorityStatus": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Current authority status."
-                    },
-                    "powerUnits": {
-                        "type": [
-                            "number",
-                            "null"
-                        ],
-                        "description": "Number of trucks and tractors."
-                    },
-                    "drivers": {
-                        "type": [
-                            "number",
-                            "null"
-                        ],
-                        "description": "Number of drivers."
-                    },
-                    "cargo": {
-                        "type": [
-                            "array",
-                            "null"
-                        ],
-                        "description": "Cargo types the carrier registered.",
-                        "items": {
-                            "type": "string"
-                        }
-                    },
-                    "usdotRegistered": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Date the USDOT number was registered (YYYY-MM-DD)."
-                    },
-                    "hazmat": {
-                        "type": [
-                            "boolean",
-                            "null"
-                        ],
-                        "description": "Carries hazardous materials."
-                    },
-                    "insurer": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Liability insurance company on file."
-                    },
-                    "policyNumber": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Liability policy number."
-                    },
-                    "policyEffective": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Policy effective date (YYYY-MM-DD)."
-                    },
-                    "liabilityLimitUsd": {
-                        "type": [
-                            "number",
-                            "null"
-                        ],
-                        "description": "Liability coverage on file in USD."
-                    },
-                    "requiredLiabilityUsd": {
-                        "type": [
-                            "number",
-                            "null"
-                        ],
-                        "description": "Minimum liability coverage required in USD."
-                    },
-                    "retrievedAt": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Date the data was read."
-                    },
-                    "source": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Link to the FMCSA company snapshot."
-                    }
-                },
-                "additionalProperties": true
-            }
-        }
-    },
-    "output": {
-        "actorOutputSchemaVersion": 1,
-        "title": "Leads",
-        "description": "Trucking companies with their buying signal, contact details, fleet and insurance.",
-        "properties": {
-            "leads": {
-                "type": "string",
-                "title": "Leads",
-                "description": "Trucking companies with their buying signal, contact details, fleet and insurance.",
-                "template": "{{links.apiDefaultDatasetUrl}}/items"
-            }
-        }
+ "actorSpecification": 1,
+ "name": "trucking-insurance-leads-fmcsa",
+ "title": "Trucking Leads: New MC Authority & Insurance Renewals (FMCSA)",
+ "description": "Trucking companies that need to buy now: new and pending MC authority, authority suspended for lapsed insurance, and policies coming up for renewal. Email, phone, fleet size, insurer. Live FMCSA Motus data, updated daily.",
+ "version": "1.0",
+ "buildTag": "latest",
+ "input": "./input_schema.json",
+ "dockerfile": "../Dockerfile",
+ "readme": "../README.md",
+ "storages": {
+  "dataset": {
+   "actorSpecification": 1,
+   "views": {
+    "leads": {
+     "title": "Leads",
+     "transformation": {
+      "fields": [
+       "signal",
+       "signalDate",
+       "legalName",
+       "contactName",
+       "email",
+       "phone",
+       "state",
+       "powerUnits",
+       "insurer",
+       "authorityStatus",
+       "usdotNumber",
+       "docketNumber"
+      ]
+     },
+     "display": {
+      "component": "table"
+     }
     }
+   },
+   "fields": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+     "signal": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "new_authority, pending_authority, insurance_suspended or insurance_renewal."
+     },
+     "signalDate": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Date of the signal (YYYY-MM-DD)."
+     },
+     "signalDetail": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "What happened."
+     },
+     "usdotNumber": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "USDOT number."
+     },
+     "legalName": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Legal name of the carrier."
+     },
+     "dbaName": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Trade name (doing business as)."
+     },
+     "docketNumber": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "MC, FF or MX number."
+     },
+     "contactName": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Company officer on the FMCSA registration."
+     },
+     "phone": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Phone number on file."
+     },
+     "email": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Email address on file."
+     },
+     "street": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Physical street address."
+     },
+     "city": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "City."
+     },
+     "state": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Two-letter state code."
+     },
+     "zip": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "ZIP code."
+     },
+     "cellPhone": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Cell phone on file."
+     },
+     "authorityType": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Type of operating authority."
+     },
+     "authorityStatus": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Current authority status."
+     },
+     "powerUnits": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Number of trucks and tractors."
+     },
+     "drivers": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Number of drivers."
+     },
+     "cargo": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Cargo types the carrier registered.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "usdotRegistered": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Date the USDOT number was registered (YYYY-MM-DD)."
+     },
+     "hazmat": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "Carries hazardous materials."
+     },
+     "operation": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Interstate, Intrastate, or Intrastate with hazardous materials."
+     },
+     "insurer": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Liability insurance company on file."
+     },
+     "policyNumber": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Liability policy number."
+     },
+     "policyEffective": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Policy effective date (YYYY-MM-DD)."
+     },
+     "liabilityLimitUsd": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Liability coverage on file in USD."
+     },
+     "requiredLiabilityUsd": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Minimum liability coverage required in USD."
+     },
+     "retrievedAt": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Date the data was read."
+     },
+     "source": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Link to the FMCSA company snapshot."
+     }
+    },
+    "additionalProperties": true
+   }
+  }
+ },
+ "output": {
+  "actorOutputSchemaVersion": 1,
+  "title": "Leads",
+  "description": "Trucking companies with their buying signal, contact details, fleet and insurance.",
+  "properties": {
+   "leads": {
+    "type": "string",
+    "title": "Leads",
+    "description": "Trucking companies with their buying signal, contact details, fleet and insurance.",
+    "template": "{{links.apiDefaultDatasetUrl}}/items"
+   }
+  }
+ }
 }

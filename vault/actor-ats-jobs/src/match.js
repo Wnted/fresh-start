@@ -91,11 +91,12 @@ export function titleHas(title, phrase) {
 export function matches(job, f) {
     if (f.titles.length && !f.titles.some((p) => titleHas(job.title, p))) return false;
     if (f.exclude.some((p) => titleHas(job.title, p))) return false;
+    if (f.departments?.length && !f.departments.some((p) => titleHas(job.department, p))) return false;
     if (f.workplace?.length && job.workplaceType && !f.workplace.includes(job.workplaceType)) return false;
     if (f.kinds?.length && job.employmentType && !kindsIn(job.employmentType).some((k) => f.kinds.includes(k))) return false;
     if (f.notIn?.length && job.location && f.notIn.some((p) => inPlace(job.location, p))) return false;
     if (f.locations.length && !f.locations.some((p) => inPlace(job.location ?? '', p) || (job.remote && /^\s*remote\s*$/i.test(p)))) return false;
-    if (f.since && !job.late && (!job.postedAt || job.postedAt < f.since)) return false;
+    if (f.since && (!job.late || job.late === 'undated') && (!job.postedAt || job.postedAt < f.since)) return false;
     return true;
 }
 /** Filters that need the description or salary, checked last. A keyword line fits when all its words are in the title or description. */
@@ -123,7 +124,9 @@ export function rank(index, ats, f) {
     const share = (phrases, set) => Math.max(0, ...phrases.map((p) => (p.length ? p.filter((w) => [w].flat().some((x) => set.has(x))).length / p.length : 0)));
     return index.boards.map(([slug, name, n, , t, l]) => {
         const ts = T.length ? share(T, new Set(t)) : 1;
-        return { ats, slug, name, n, score: (ts === 1 ? 4 : ts) + (L.length ? share(L, new Set(l)) : 0) + Math.min(n, 500) / 1000 };
+        // "eu:acme": the board is on Lever's European host.
+        const eu = slug.startsWith('eu:');
+        return { ats, slug: eu ? slug.slice(3) : slug, ...(eu ? { eu } : {}), name, n, score: (ts === 1 ? 4 : ts) + (L.length ? share(L, new Set(l)) : 0) + Math.min(n, 500) / 1000 };
     }).sort((a, b) => b.score - a.score);
 }
 

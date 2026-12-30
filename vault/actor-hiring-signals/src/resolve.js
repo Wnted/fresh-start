@@ -1,4 +1,5 @@
-import { BOARDS, findBoard, careerLinks, ownSite } from './boards.js';
+import { BOARDS, boardUrl, findBoard, careerLinks, ownSite } from './boards.js';
+import { byName } from './names.js';
 
 /** Pasted lists: "a.com, b.com" -> two companies, only when every part looks like an address. */
 export function split(text) {
@@ -9,12 +10,35 @@ export function parseInput(text) {
     const s = String(text).trim().replace(/^[^\s/@]+@(?=[^\s/@]+$)/, ''); // jobs@acme.com -> acme.com
     const board = findBoard(s);
     if (board) return { text: s, board };
-    if (/\s/.test(s) || !/\./.test(s)) return { text: s, error: 'Give a company website or job board link, not a name.' };
+    if (/\s/.test(s) || !/\./.test(s)) return named(s);
     try {
         const u = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`);
         if (!/^https?:$/.test(u.protocol) || !/\.[a-z][a-z0-9-]*$/i.test(u.hostname)) throw new Error();
         return { text: s, url: u.href, host: u.hostname.replace(/^www\./, '') };
     } catch { return { text: s, error: 'Not a valid website.' }; }
+}
+
+/** A company name works only when exactly one known job board has it: names are not unique, and a guess would be sold as a fact. */
+export function named(s, find = byName) {
+    const l = /:\/\//.test(s) ? [] : find(s).map((b) => ({ ats: b.ats, slug: b.slug, eu: b.eu ?? false, name: b.name }));
+    if (l.length === 1) { const { name, ...board } = l[0]; return { text: s, board, matchedName: name ?? board.slug }; }
+    return { text: s, error: l.length ? `Several job boards have this company name. Use the link of the right one: ${l.slice(0, 5).map(boardUrl).join(' , ')}` : 'No known job board has exactly this company name. Give the company website or job board link instead.' };
+}
+
+const SITES = ['website', 'companywebsite', 'websiteurl', 'companywebsiteurl', 'domain', 'companydomain', 'homepage', 'homepageurl', 'careersurl', 'careerspage', 'careerspageurl', 'companyurl', 'site', 'url'];
+// Profile and directory pages say nothing about the company's own website.
+const NOT_OWN = /(^|\.)(linkedin|facebook|instagram|twitter|x|youtube|tiktok|google|goo|maps|yelp|crunchbase|glassdoor|indeed|apollo|wikipedia|yellowpages|trustpilot|linktr|bit|wa|t)\.(com|co|org|gl|ee|ly|me|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/i;
+/** A row of another dataset -> company website or job board link as text, or null. Also looks inside `company` and `organization`. */
+export function fromRow(row) {
+    for (const o of [row, row?.company, row?.organization]) {
+        if (!o || typeof o !== 'object') continue;
+        const f = new Map(Object.entries(o).map(([k, v]) => [k.toLowerCase().replace(/[^a-z]/g, ''), v]));
+        for (const k of SITES) {
+            const v = f.get(k); if (typeof v !== 'string' || !v.trim()) continue;
+            const x = parseInput(v); if (x.board || (x.host && !NOT_OWN.test(x.host))) return x.text;
+        }
+    }
+    return null;
 }
 
 const label = (host) => { const p = host.toLowerCase().split('.'); return p.length > 2 && /^(co|com|org|net|ac)$/.test(p.at(-2)) ? p.at(-3) : p.at(-2); };

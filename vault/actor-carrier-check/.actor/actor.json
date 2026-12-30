@@ -1,294 +1,308 @@
 {
-    "actorSpecification": 1,
-    "name": "fmcsa-carrier-check-monitor",
-    "title": "FMCSA Carrier Check: USDOT & MC Lookup, Insurance Alerts",
-    "description": "Check USDOT and MC numbers in bulk: authority status, liability insurance on file, scheduled cancellations, safety rating and contacts. Can report only carriers that changed since the last run. Live FMCSA Motus data.",
-    "version": "1.0",
-    "buildTag": "latest",
-    "input": "./input_schema.json",
-    "dockerfile": "../Dockerfile",
-    "readme": "../README.md",
-    "storages": {
-        "dataset": {
-            "actorSpecification": 1,
-            "views": {
-                "carriers": {
-                    "title": "Carriers",
-                    "transformation": {
-                        "fields": [
-                            "input",
-                            "legalName",
-                            "flags",
-                            "usdotStatus",
-                            "meetsMinimumLiability",
-                            "insurer",
-                            "liabilityLimitUsd",
-                            "cancellationEffective",
-                            "safetyRating",
-                            "changes"
-                        ]
-                    },
-                    "display": {
-                        "component": "table"
-                    }
-                }
-            },
-            "fields": {
-                "$schema": "http://json-schema.org/draft-07/schema#",
-                "type": "object",
-                "properties": {
-                    "input": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "The number you entered."
-                    },
-                    "found": {
-                        "type": [
-                            "boolean",
-                            "null"
-                        ],
-                        "description": "False when nothing was found. Such rows are free."
-                    },
-                    "error": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Why there is no result."
-                    },
-                    "usdotNumber": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "USDOT number."
-                    },
-                    "legalName": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Legal name of the carrier."
-                    },
-                    "dbaName": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Trade name (doing business as)."
-                    },
-                    "flags": {
-                        "type": [
-                            "array",
-                            "null"
-                        ],
-                        "description": "Risk flags, for example NO_ACTIVE_AUTHORITY or CANCELLATION_SCHEDULED.",
-                        "items": {
-                            "type": "string"
-                        }
-                    },
-                    "usdotStatus": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Active, Inactive or Pending."
-                    },
-                    "authorities": {
-                        "type": [
-                            "array",
-                            "null"
-                        ],
-                        "description": "Each operating authority with docket number, type and status.",
-                        "items": {
-                            "type": "object"
-                        }
-                    },
-                    "insurer": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Liability insurance company on file."
-                    },
-                    "policyNumber": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Liability policy number."
-                    },
-                    "policyEffective": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Policy effective date (YYYY-MM-DD)."
-                    },
-                    "liabilityLimitUsd": {
-                        "type": [
-                            "number",
-                            "null"
-                        ],
-                        "description": "Liability coverage on file in USD."
-                    },
-                    "requiredLiabilityUsd": {
-                        "type": [
-                            "number",
-                            "null"
-                        ],
-                        "description": "Minimum liability coverage required in USD."
-                    },
-                    "meetsMinimumLiability": {
-                        "type": [
-                            "boolean",
-                            "null"
-                        ],
-                        "description": "Coverage on file is at least the required minimum."
-                    },
-                    "cancellationEffective": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Date a filed insurance cancellation takes effect."
-                    },
-                    "safetyRating": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Satisfactory, Conditional or Unsatisfactory."
-                    },
-                    "safetyRatingDate": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Date of the safety rating."
-                    },
-                    "powerUnits": {
-                        "type": [
-                            "number",
-                            "null"
-                        ],
-                        "description": "Number of trucks and tractors."
-                    },
-                    "drivers": {
-                        "type": [
-                            "number",
-                            "null"
-                        ],
-                        "description": "Number of drivers."
-                    },
-                    "cargo": {
-                        "type": [
-                            "array",
-                            "null"
-                        ],
-                        "description": "Cargo types the carrier registered.",
-                        "items": {
-                            "type": "string"
-                        }
-                    },
-                    "usdotRegistered": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Date the USDOT number was registered (YYYY-MM-DD)."
-                    },
-                    "lastMcs150": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Date of the last MCS-150 update."
-                    },
-                    "contactName": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Company officer on the FMCSA registration."
-                    },
-                    "phone": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Phone number on file."
-                    },
-                    "email": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Email address on file."
-                    },
-                    "street": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Physical street address."
-                    },
-                    "city": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "City."
-                    },
-                    "state": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Two-letter state code."
-                    },
-                    "zip": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "ZIP code."
-                    },
-                    "changes": {
-                        "type": [
-                            "array",
-                            "null"
-                        ],
-                        "description": "Changed fields since the last run, with the value before and after.",
-                        "items": {
-                            "type": "object"
-                        }
-                    },
-                    "checkedAt": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "description": "Date of this check."
-                    }
-                },
-                "additionalProperties": true
-            }
-        }
-    },
-    "output": {
-        "actorOutputSchemaVersion": 1,
-        "title": "Carriers",
-        "description": "One row per carrier with authority, insurance, safety rating, risk flags and changes.",
-        "properties": {
-            "carriers": {
-                "type": "string",
-                "title": "Carriers",
-                "description": "One row per carrier with authority, insurance, safety rating, risk flags and changes.",
-                "template": "{{links.apiDefaultDatasetUrl}}/items"
-            }
-        }
+ "actorSpecification": 1,
+ "name": "fmcsa-carrier-check-monitor",
+ "title": "FMCSA Carrier Check: USDOT & MC Lookup, Insurance Alerts",
+ "description": "Check carriers in bulk by USDOT number, MC number or company name: authority status, liability insurance on file, scheduled cancellations, safety rating and contacts. Can report only carriers that changed since the last run. Live FMCSA Motus data.",
+ "version": "1.0",
+ "buildTag": "latest",
+ "input": "./input_schema.json",
+ "dockerfile": "../Dockerfile",
+ "readme": "../README.md",
+ "storages": {
+  "dataset": {
+   "actorSpecification": 1,
+   "views": {
+    "carriers": {
+     "title": "Carriers",
+     "transformation": {
+      "fields": [
+       "input",
+       "legalName",
+       "flags",
+       "usdotStatus",
+       "meetsMinimumLiability",
+       "insurer",
+       "liabilityLimitUsd",
+       "cancellationEffective",
+       "safetyRating",
+       "changes"
+      ]
+     },
+     "display": {
+      "component": "table"
+     }
     }
+   },
+   "fields": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+     "input": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The number or company name you entered."
+     },
+     "found": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "False when nothing was found. Such rows are free."
+     },
+     "error": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Why there is no result."
+     },
+     "nameMatch": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "For a company name: exact, or starts with. Empty for numbers."
+     },
+     "totalMatches": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "For a company name: how many carriers match it."
+     },
+     "usdotNumber": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "USDOT number."
+     },
+     "legalName": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Legal name of the carrier."
+     },
+     "dbaName": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Trade name (doing business as)."
+     },
+     "flags": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Risk flags, for example NO_ACTIVE_AUTHORITY or CANCELLATION_SCHEDULED.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "usdotStatus": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Active, Inactive or Pending."
+     },
+     "authorities": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Each operating authority with docket number, type and status.",
+      "items": {
+       "type": "object"
+      }
+     },
+     "insurer": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Liability insurance company on file."
+     },
+     "policyNumber": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Liability policy number."
+     },
+     "policyEffective": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Policy effective date (YYYY-MM-DD)."
+     },
+     "liabilityLimitUsd": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Liability coverage on file in USD."
+     },
+     "requiredLiabilityUsd": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Minimum liability coverage required in USD."
+     },
+     "meetsMinimumLiability": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "Coverage on file is at least the required minimum."
+     },
+     "cancellationEffective": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Date a filed insurance cancellation takes effect."
+     },
+     "safetyRating": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Satisfactory, Conditional or Unsatisfactory."
+     },
+     "safetyRatingDate": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Date of the safety rating."
+     },
+     "powerUnits": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Number of trucks and tractors."
+     },
+     "drivers": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Number of drivers."
+     },
+     "cargo": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Cargo types the carrier registered.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "usdotRegistered": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Date the USDOT number was registered (YYYY-MM-DD)."
+     },
+     "lastMcs150": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Date of the last MCS-150 update."
+     },
+     "contactName": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Company officer on the FMCSA registration."
+     },
+     "phone": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Phone number on file."
+     },
+     "email": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Email address on file."
+     },
+     "street": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Physical street address."
+     },
+     "city": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "City."
+     },
+     "state": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Two-letter state code."
+     },
+     "zip": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "ZIP code."
+     },
+     "changes": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Changed fields since the last run, with the value before and after.",
+      "items": {
+       "type": "object"
+      }
+     },
+     "checkedAt": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Date of this check."
+     }
+    },
+    "additionalProperties": true
+   }
+  }
+ },
+ "output": {
+  "actorOutputSchemaVersion": 1,
+  "title": "Carriers",
+  "description": "One row per carrier with authority, insurance, safety rating, risk flags and changes.",
+  "properties": {
+   "carriers": {
+    "type": "string",
+    "title": "Carriers",
+    "description": "One row per carrier with authority, insurance, safety rating, risk flags and changes.",
+    "template": "{{links.apiDefaultDatasetUrl}}/items"
+   }
+  }
+ }
 }

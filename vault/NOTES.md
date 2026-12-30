@@ -29,7 +29,7 @@ Apify schemas valid, live runs ok (1,152 leads in 59 s; 286 carriers). Charging 
 - npm in the sandbox needs `npm_config_cache=$TMPDIR/npmc npm_config_logs_dir=$TMPDIR/npml`, else install fails. The SDK counts every event as $1 off-platform; paytest.sh patches its temp copy.
 ## Product 4: career site jobs (built 2026-12-29)
 - Why: such actors have ~7,600 users/30d together (leader fantastic-jobs 1,671 at $0.012/job; new sellers with few runs get 160-280 at $0.002-0.003). About 200 matching actors, so still competitive; our own demand is unproven.
-- Reads boards live (7 systems). A bundled index (`src/index-*.json`: name, job count, title words) decides which boards go first. Now about 13,300 boards, 350,000 jobs (greenhouse 5525 and personio 2407: all known candidates done). Lever only by pasted link (its robots.txt wants 1 read/s; its boards are not in Common Crawl).
+- Reads boards live (7 systems). A bundled index (`src/index-*.json`: name, job count, title words) decides which boards go first. Now about 13,300 boards, 350,000 jobs (greenhouse 5525 and personio 2407: all known candidates done). Lever only by pasted link (its robots.txt wants 1 read/s; its boards are not in the NEWEST Common Crawl, but in those of 2023 to mid-2025, see STATE).
 - Greenhouse answers 429 above ~3 reads/s per IP. Keep the pace (400-450 ms); do not get around it with proxies.
 - Tested: 8 unit tests; live: 50 jobs in 1.2 s, all Ashby boards in 42 s (123 MB received), only-new repeats 0 rows, budget stop, named companies. NOT tested: docker, Apify itself, validation of live rows against the dataset fields, a large Greenhouse run.
 - Grow the index: `for m in 51 47 43; do python3 tools/slugs.py CC-MAIN-2026-$m; done` (seconds each), then in the background `node tools/build_index.mjs SYSTEM 1500` for greenhouse, personio, recruitee and workable at the same time (different hosts; saves about every minute; dead boards are only remembered in $TMPDIR). ashby takes 70 s. Then update the company count in its README.
@@ -116,3 +116,35 @@ Last check 2026-12-30 02:27 chat: not published, no token.
 - REJECTED, same chat: hearing past the cut in es and fr with shorter pieces (es 10 s, fr 7 s): false stops nearly gone, but slid pieces stay high (fr-politique 8 of 24, fr-histoire 6 of 25, es 2 of 18).
 - DONE 2026-12-30, 04:20 chat, product 4 FILTERS: the sellers with 150+ users/30d nearly all have filters we lacked. New inputs `workplaceTypes` (replaces `remoteOnly`), `experienceLevels`, `employmentTypes`, `onlyWithSalary`, `excludeLocations`, `excludeCompanies`, `jobBoards`; new row fields `seniority`, `yearsOfExperience`; employment type and work arrangement are read from the text where the board is silent (`src/facts.js`, fixed rules). Live on 1,811 jobs: level found in 76% (greenhouse), 71% (ashby), 54% (recruitee), 31% (personio, teamtailor); samples read by eye, few errors. Greenhouse employment type only 22%, so that filter drops most of its jobs (said in the input text). 20 unit tests; 5 paid runs fine; peak memory of two heavy searches 691 and 558 MB in the first 48 s (not run to the end). Not built, others have it: company size / industry, visa, AI search.
 - `node tools/check_input.mjs <folder>` checks all input schemas with Apify's validator: all five valid 2026-12-30.
+
+## 2026-12-30, chat of 05:13
+- DONE product 5 `dataset`: `feeds.from_row` / `from_rows`. Field names looked up in 116 Store pages (videoUrl, downloadUrl, playUrl, video_hd_url...); pages of YouTube, TikTok etc., songs (`musicMeta`) and previews are skipped. Only-new key = the row's page, because file links are signed anew. The rows are kept in `PLAN`. Not tested: resourcePicker and READ permission on Apify itself (the schema is valid).
+- DONE product 5 `maxTotalMinutes` (after a restart it starts from the charged count) and `publishedSince` (date or "7 days"; `maxEpisodes` stays the limit).
+- DONE product 5 `maxSpeakers` (`speakers.at_most`): joins the pair with the smallest separation x root of the smaller group. 32 recordings (28 VoxConverse, 5-10 min, 4 AMI meetings): it acts on 8, mean 2.3% -> 2.2% wrong, the number of voices is then right. Rule chosen on 7 of those 8; the 8th (fresh) kept 1.1%. Small gain, so no accuracy claim in the README.
+- REJECTED product 5: an exact number of speakers by looking closer when too few are found (1.2% -> 2.2 to 6% wrong; missed people hardly speak); joining by likeness alone (6.3% -> 10.7% on one meeting).
+- Tools: `speakers_cache.py MINUTES FIRST FILE ROWS` does 4 recordings at once; `speakers_eval.py known`; `restart_transcribe.py` runs its parts side by side (6 s). Setup of $TMPDIR/asr (venv + models + ffmpeg from imageio-ffmpeg) took about a minute.
+- Product 1 filters: census codes A Interstate, B Intrastate hazmat, C Intrastate: only A was seen in live rows, B and C are from FMCSA's own code list by memory, not checked. Run unit tests from inside the folder (`node --test`); `node --test <folder>/test/` fails.
+- The US DOT service answers 429 when two runs go side by side: run live tests of products 1 and 2 one after another.
+- DONE product 2 `names`/`dataset` (05:26 chat): 15 names share one census query (`legal_name like 'J%B%HUNT%'`, 0.2-0.5 s), the exact comparison is local in `rank()` (exact > begins with, active, trucks). `, CO` is read as Company, Colorado needs the full word. The US DOT service often answers 429/503 or hangs, so a live run takes 10-30 s: do error cases offline.
+- `paytest.sh` deletes storage/datasets: a dataset used as INPUT must be put back, or run `src/main.js` directly with its own CRAWLEE_STORAGE_DIR.
+- DONE product 3 rivals (search words that find them: "company careers page scraper", "job openings by company domain"): openclawai/career-site-ats-jobs-scraper (81 users/30d, $0.002 a job), zinin/careers-page-scraper (40, $0.00199 a job), flash_scraper/multi-jobboard-scraper (48, board search). All sell rows per job, none one report per company. zinin also has company names, file upload, Slack/webhook message: not in ours.
+- DONE product 4 `departments`: compared 2026-12-30 with jobo.world, yugenox, factpipe, pumpkinapi ($0.002-0.007 a job; ours $0.002). Left out on purpose: salary currency, max salary, job categories. Several test runs can go side by side when each has its own CRAWLEE_STORAGE_DIR (all checks of a product in 4 s).
+
+## 2026-12-30, chat of 05:34
+- Background work must be started with run_in_background; a `nohup ... &` inside a command dies when that command ends.
+- US DOT speed, asked one by one: census 0.4 s for 300 carriers; carrier and insurance tables 7-10 s for 30 to 150, then 429. So product 1 asks the census first. Renewal test (Ohio, 3+ trucks, email, 3 days): 33 leads in under 64 s, all filters right.
+- Validator for `check_input.mjs` needs an ABSOLUTE folder.
+
+## 2026-12-30, chat of 05:45
+- LOOKED AT product 5, recording v28 (19.7% wrong): one real person is split into two voices (107 and 272 windows) and one who speaks 20 s is joined to an alike voice (likeness 0.59). No change made: 32 recordings have a mean of 2.3% wrong, a rule for this one file would be tuned on it. Closed.
+- Lever names: `tools/text_name.mjs` takes the company's own spelling from the job texts (at least 2 times written, joined letters equal the address).
+- `tools/counts.mjs` writes the company and job counts into the READMEs and seo.json ("show" only prints). `tools/build_names.mjs` first drops copies of a board (TransPerfect had three Recruitee addresses with the same 746 jobs; buyers never paid twice, job ids are the same).
+- Older snapshots (2024-33 to 2025-30), share alive: Greenhouse 66 new of 2,700 (NOT worth more time), Ashby few, Teamtailor 711 of 1,200 (131 opted out), Recruitee, Pinpoint and BambooHR good, Lever about half, Workable and Personio answer 429 now and then (kept slow).
+- Product 4 name lookup: a table made once (`byKey`), 900 lookups 54 ms instead of 11 s, same results as before.
+- Every sandboxed command has its own process list: `pgrep` does not see background jobs, look at their output file.
+- Live test of product 4: the title input is `jobTitles` (not `titles`; an unknown input name is ignored without a word).
+
+## 2026-12-30, chat of 06:08
+- JazzHR: `SLUG.applytojob.com/apply` is a web page (title, place, department), no dates anywhere (`late: 'undated'`: with a date filter they are left out without reading); a closed account redirects to www.jazzhr.com. robots.txt only forbids /cb.
+- LOOKED AT other systems: JOIN 6,000 companies in its sitemap, but its jobs sitemap answered 403 (Cloudflare): left out. softgarden (718 companies in the newest snapshot): robots.txt forbids /api/ and /rest/, /jobs.json is 404, no feed found. Traffit 186, Freshteam 141, the rest under 80: too small.
+- A throwaway fetch script must read or cancel every response body and have a `timeout`, else it never ends.

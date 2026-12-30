@@ -1,6 +1,6 @@
-# Career site jobs: search Greenhouse, Ashby, Workable, BambooHR, Personio, Teamtailor and Recruitee job boards
+# Career site jobs: search Greenhouse, Lever, Ashby, Workable, BambooHR, Personio, Teamtailor, Recruitee and Pinpoint job boards
 
-Search open jobs by **title and location** across more than **19,500 companies** (about 418,000 open jobs, December 2026). Jobs are read **live from the companies' own job boards** during your run, so you do not get old copies.
+Search open jobs by **title and location** across more than **24,500 companies** (about 503,000 open jobs, December 2026). Jobs are read **live from the companies' own job boards** during your run, so you do not get old copies.
 
 Made for job boards, recruiters, sales teams that look for hiring companies, and job seekers with an alert.
 
@@ -22,22 +22,22 @@ The memory belongs to the search: the same titles, locations and companies share
 
 ## How the search works
 - A job is found when its title has all words of one of your lines. `engineer` also finds `engineers`, but not `engineering`.
-- Nine systems are read: **Greenhouse, Ashby, Workable, BambooHR, Personio, Teamtailor, Recruitee, Pinpoint and Lever**. Personio and Recruitee bring many companies in Germany, the Netherlands and the rest of Europe.
+- Nine systems are searched: **Greenhouse, Ashby, Workable, BambooHR, Personio, Teamtailor, Recruitee, Pinpoint and Lever**. JazzHR and Gem job boards are read when you paste their link. Personio and Recruitee bring many companies in Germany, the Netherlands and the rest of Europe.
 - Companies whose known jobs fit your search are read first. The run stops at your maximum number of jobs or companies. Raise **Maximum number of companies** to find more.
 - At most 25 jobs per company, so one big employer does not fill your list. The newest ones go first, and different titles before the same title in another city. Change it with **Maximum number of jobs per company**. There is no limit when you name companies.
 - Locations understand countries, US states and cities: `Texas` also finds `Austin, TX`, and `Germany` also finds an office that is only called `Berlin`.
 - **Words in the description** keeps jobs that mention what you need, for example `python aws`. **Minimum yearly salary** keeps jobs that publish at least that pay.
-- **Filters**: remote, hybrid or on-site; experience level; employment type; only jobs that show a salary; job board system; and lists of titles, locations and companies to leave out.
+- **Filters**: department or team; remote, hybrid or on-site; experience level; employment type; only jobs that show a salary; job board system; and lists of titles, locations and companies to leave out.
 - Level, years of experience and, where the board does not say it, employment type and work arrangement are read from the job's own title and text by fixed rules, not by AI. When the text does not say it, the field is empty, and the job is left out if you filter on it.
 - Country names work in several languages, and `Remote` as a location finds all remote jobs.
-- For certain companies only, enter their names, websites or job board links. Recruitee and Teamtailor career sites on a company's own address (like `jobs.idealo.com`) work too. Lever companies are only searched when you paste their link.
+- For certain companies only, enter their names, websites or job board links. Recruitee and Teamtailor career sites on a company's own address (like `jobs.idealo.com`) work too.
 
 ## Good to know
 - When a job board system refuses requests because it is busy, its companies are skipped so your run still ends. The final message says how many could not be read.
 - This is not every job on the internet: it covers the companies in the list, many of them technology companies and startups.
-- Salary is only filled when the company publishes it. For Greenhouse, Workable, Personio, Teamtailor and BambooHR it is read from the text, as yearly or hourly pay.
-- Ashby, Lever and Pinpoint do not give the company's name, so it is made from the job board address and may be written a little differently.
-- `postedAt` is the first publishing date. Some companies keep a job open for years: use **Posted within the last days**. Pinpoint gives no date, so its jobs are left out when you use that filter.
+- Salary is only filled when the company publishes it. For Greenhouse, Workable, Personio, Teamtailor, BambooHR, JazzHR and Gem it is read from the text, as yearly or hourly pay.
+- Ashby, Lever, Pinpoint and Gem do not give the company's name with their jobs. It comes from the company's own page or job texts where possible. Otherwise it is made from the job board address and may be written a little differently.
+- `postedAt` is the first publishing date. Some companies keep a job open for years: use **Posted within the last days**. Pinpoint and JazzHR give no date, so their jobs are left out when you use that filter.
 - Most systems are read slowly on purpose, to respect their limits. Large searches can take several minutes.
 - Not affiliated with any of these systems.
 

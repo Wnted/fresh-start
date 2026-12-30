@@ -100,6 +100,21 @@ export const BOARDS = {
         const r = await get(`https://${s}.pinpointhq.com/postings.json`);
         return Array.isArray(r?.data) ? r.data.map((j) => job(j.id, j.title, j.job?.department?.name, join([j.location?.city || j.location?.name, j.location?.province]), j.url, null)) : null;
     },
+    // A web page without dates.
+    jazzhr: async (s, get) => {
+        const x = await get(`https://${s}.applytojob.com/apply`, null, true);
+        if (!x?.includes('resumator')) return null;
+        const clean = (t) => unescape((t ?? '').replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim() || null;
+        return x.split(/<li class=["']list-group-item["']>/).slice(1).flatMap((p) => {
+            const m = /<a href=["'][^"']*\/apply\/(\w+)(\/[^"'?]*)?[^"']*["'][^>]*>([\s\S]*?)<\/a>/.exec(p);
+            const icon = (n) => clean(new RegExp(`fa-${n}['"]></i>([\\s\\S]*?)</li>`).exec(p)?.[1]);
+            return m ? [job(m[1], clean(m[3]), icon('sitemap'), icon('map-marker'), `https://${s}.applytojob.com/apply/${m[1]}${m[2] ?? ''}`, null)] : [];
+        });
+    },
+    gem: async (s, get) => {
+        const r = await get(`https://api.gem.com/job_board/v0/${enc(s)}/job_posts/`);
+        return Array.isArray(r) ? r.map((j) => job(j.id, j.title, j.departments?.[0]?.name, j.location?.name, j.absolute_url, j.first_published_at ?? j.created_at)) : null;
+    },
 };
 
 // Names are bounded and start at a word start: without that, long texts without spaces (images inside a page) take minutes.
@@ -113,6 +128,8 @@ const PATTERNS = [
     ['teamtailor', /(?<![\w-])([\w-]{1,63})\.teamtailor\.com/gi],
     ['bamboohr', /(?<![\w-])([\w-]{1,63})\.bamboohr\.com/gi],
     ['pinpoint', /(?<![\w-])([\w-]{1,63})\.pinpointhq\.com/gi],
+    ['jazzhr', /(?<![\w-])([\w-]{1,63})\.applytojob\.com/gi],
+    ['gem', /(?:jobs\.gem\.com|api\.gem\.com\/job_board\/v0)\/([\w.-]+)/gi],
 ];
 /** Career site on the company's own address that runs on Teamtailor or Recruitee: the address itself is the board. */
 export const ownSite = (url, html) => {
@@ -152,9 +169,9 @@ export function findBoard(text, prefer = () => false) {
 export const boardUrl = ({ ats, slug, eu }) => {
     if (ats === 'workday') { const [h, t, s] = slug.split('/'); return `https://${h}/${/myworkdaysite/i.test(h) ? `recruiting/${t}/` : ''}${s}`; }
     if (ats === 'recruitee') return `https://${slug.includes('.') ? slug : `${slug}.recruitee.com`}`;
-    const sub = { personio: 'jobs.personio.de', teamtailor: 'teamtailor.com', bamboohr: 'bamboohr.com', pinpoint: 'pinpointhq.com' }[ats];
-    if (sub) return `https://${slug.includes('.') ? slug : `${slug}.${sub}`}${ats === 'bamboohr' ? '/careers' : ''}`;
-    return `https://${{ greenhouse: 'boards.greenhouse.io', lever: eu ? 'jobs.eu.lever.co' : 'jobs.lever.co', ashby: 'jobs.ashbyhq.com', workable: 'apply.workable.com' }[ats]}/${enc(slug)}`;
+    const sub = { personio: 'jobs.personio.de', teamtailor: 'teamtailor.com', bamboohr: 'bamboohr.com', pinpoint: 'pinpointhq.com', jazzhr: 'applytojob.com' }[ats];
+    if (sub) return `https://${slug.includes('.') ? slug : `${slug}.${sub}`}${ats === 'bamboohr' ? '/careers' : ats === 'jazzhr' ? '/apply' : ''}`;
+    return `https://${{ greenhouse: 'boards.greenhouse.io', lever: eu ? 'jobs.eu.lever.co' : 'jobs.lever.co', ashby: 'jobs.ashbyhq.com', workable: 'apply.workable.com', gem: 'jobs.gem.com' }[ats]}/${enc(slug)}`;
 };
 
 /** Links on a page that look like the careers page. */

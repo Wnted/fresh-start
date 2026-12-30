@@ -10,7 +10,7 @@ Most FMCSA lists give you every carrier. This one gives you the carriers for who
 | **Renewal coming up** | Anniversary of the current liability policy falls in your window | Insurance agents |
 
 ## What you get
-Company and DBA name, contact name, email, phone, address, USDOT and MC number, authority type and status, power units, drivers, cargo types, hazmat, insurer, policy number, policy start date, liability limit and the legal minimum. A field is `null` when FMCSA has no value.
+Company and DBA name, contact name, email, phone, address, USDOT and MC number, authority type and status, power units, drivers, cargo types, hazmat, interstate or intrastate, insurer, policy number, policy start date, liability limit and the legal minimum. A field is `null` when FMCSA has no value.
 
 ```json
 {
@@ -39,7 +39,7 @@ FMCSA retired its old Licensing & Insurance tables on May 14, 2026, and they no 
 Every lead is checked again before it is delivered. A carrier that was reinstated or has bought cover since its suspension is left out, and you are not charged for it.
 
 ## Fresh leads every morning
-1. Set your signals, states and fleet size.
+1. Set your signals, states, cities or ZIP codes, fleet size, number of drivers, cargo types, area of operation or hazmat.
 2. Turn on **Only leads not delivered before**.
 3. Save it as a task and add a daily schedule. Connect Google Sheets, a webhook, Zapier or Make if you like.
 

@@ -1,5 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { chunk, coverage, currentPolicy, docket, dot, iso, isCovered, num, passes, renewalDays, states, stillTrue, toLead } from '../src/lib.js';
+import { readFileSync } from 'node:fs';
+import { CARGO_TYPES, chunk, coverage, currentPolicy, docket, dot, iso, isCovered, num, passes, renewalDays, states, stillTrue, toLead, places, narrow, mayPass } from '../src/lib.js';
 const pol = (policy_no, effective_date, max_cov_amount = '750', x = {}) => ({ ins_form_code: 'BMC-91X', policy_no, effective_date, max_cov_amount, ...x }); const T = '20261230';
 test('small helpers', () => {
     assert.equal(iso('20260102'), '2026-01-02'); assert.equal(iso(undefined), null); assert.equal(dot('00123'), '123'); assert.equal(docket('mc-12'), 'MC12'); assert.deepEqual(chunk([1, 2, 3], 2), [[1, 2], [3]]); assert.equal(num(''), null); assert.equal(num('0'), 0); assert.equal(num('x'), null);
@@ -25,6 +26,13 @@ test('filters and status now', () => {
     assert.ok(!passes({ ...l, powerUnits: null }, { maxPowerUnits: 9 }));
     const ev = { docket_number: 'MC-1', op_auth_type: 'X' }; const c = { docket_number: 'MC1', op_auth_type: 'X', op_auth_status: 'Active' }; assert.ok(stillTrue(ev, [c], 'Active')); assert.ok(!stillTrue(ev, [c], 'Inactive'));
 });
+test('filters on drivers, cargo, operation and hazmat', () => {
+    const l = { drivers: 4, cargo: ['Meat', 'Produce'], operation: 'Interstate', hazmat: false };
+    for (const f of [{ minDrivers: 4, maxDrivers: 4 }, { cargoTypes: ['Meat', 'Chemicals'] }, { cargoTypes: [] }, { operations: ['Interstate'] }, { hazmatOnly: false }]) assert.ok(passes(l, f), JSON.stringify(f));
+    for (const f of [{ minDrivers: 5 }, { maxDrivers: 3 }, { cargoTypes: ['Chemicals'] }, { operations: ['Intrastate'] }, { hazmatOnly: true }]) assert.ok(!passes(l, f), JSON.stringify(f));
+    const none = toLead('new_authority', { usdot_number: '1' }, null, null, null, null, T); assert.ok(passes(none, {})); assert.ok(!passes(none, { operations: ['Interstate'] })); assert.ok(!passes(none, { minDrivers: 1 })); assert.equal(toLead('new_authority', { usdot_number: '1' }, null, { carrier_operation: 'C' }, null, null, T).operation, 'Intrastate');
+    const s = JSON.parse(readFileSync(new URL('../.actor/input_schema.json', import.meta.url))).properties; assert.deepEqual(s.cargoTypes.items.enum, CARGO_TYPES);
+});
 test('lead row', () => {
     const l = toLead('new_authority', { usdot_number: '0012', docket_number: 'MC-9', status_change_date: '20261229', reason: 'Granted' }, null, { email_address: 'A@B.COM', crgo_meat: 'X', power_units: '3', hm_ind: 'N' }, null, null, T);
     assert.equal(l.usdotNumber, '12'); assert.equal(l.docketNumber, 'MC9'); assert.equal(l.email, 'a@b.com'); assert.deepEqual(l.cargo, ['Meat']); assert.equal(l.powerUnits, 3); assert.equal(l.hazmat, false); assert.equal(l.signalDate, '2026-12-29'); assert.equal(l.insurer, null);
@@ -32,4 +40,18 @@ test('lead row', () => {
 test('states by code, name and pasted list', () => {
     assert.deepEqual(states(['tx', 'New  York', 'CA, ohio', 'NC SC', 'West Virginia', 'TX']), { ok: ['TX', 'NY', 'CA', 'OH', 'NC', 'SC', 'WV'], bad: [] });
     assert.deepEqual(states(['Texs']).bad, ['TEXS']); assert.deepEqual(states(undefined), { ok: [], bad: [] });
+});
+test('places', () => {
+    assert.deepEqual(places(['Dallas', 'Dallas, tx', '750', '75201-1234', '750, 751', ' ']), [{ city: 'DALLAS' }, { city: 'DALLAS', state: 'TX' }, { zip: '750' }, { zip: '75201' }, { zip: '750' }, { zip: '751' }]);
+    const ok = (city, state, zip, p) => passes({ city, state, zip }, { places: places([p]) });
+    assert.ok(ok('DALLAS', 'TX', '75201', 'dallas')); assert.ok(!ok('DALLAS', 'GA', '30132', 'Dallas, Texas')); assert.ok(ok('ST. LOUIS', 'MO', '63101', 'Saint Louis')); assert.ok(ok('FT WORTH', 'TX', '1', 'Fort Worth, TX'));
+    assert.ok(ok('X', 'TX', '75012-3', '750')); assert.ok(!ok('X', 'TX', '17501', '750')); assert.ok(!ok(null, null, null, '750')); assert.ok(!ok(null, null, null, 'Dallas')); assert.ok(passes({}, { places: [] }));
+});
+test('census first: only sure misses are dropped', () => {
+    assert.ok(!narrow({ states: [], places: [], hazmatOnly: false, requirePhone: true })); assert.ok(narrow({ minDrivers: 0 })); assert.ok(narrow({ places: places(['Dallas']) }));
+    const e = { usdot_number: '1' }; const c = { phy_state: 'TX', phy_city: 'DALLAS', phy_zip: '75201', power_units: '3' };
+    assert.ok(mayPass(e, c, { states: ['TX'], places: places(['Dallas']), requirePhone: true, authorityTypes: ['broker'] }));
+    assert.ok(!mayPass(e, c, { states: ['CA'] })); assert.ok(!mayPass(e, c, { places: places(['Houston']) })); assert.ok(!mayPass(e, c, { minPowerUnits: 4 })); assert.ok(!mayPass(e, c, { requireEmail: true }));
+    // The address can still come from the carrier table; the fleet cannot.
+    assert.ok(mayPass(e, undefined, { states: ['CA'], places: places(['606']) })); assert.ok(!mayPass(e, undefined, { minPowerUnits: 1 }));
 });

@@ -1,4 +1,4 @@
-import { dot, docket, num, iso, currentPolicy, coverage, cargoOf } from './lib.js';
+import { dot, docket, num, iso, currentPolicy, coverage, cargoOf, states } from './lib.js';
 /** "USDOT 123", "123" -> dot; "MC-123", "FF123", "MX123" -> docket; anything else -> null. */
 export function parseId(raw) {
     const t = String(raw ?? '').trim().toUpperCase().replace(/(\d)\.0+$/, '$1'); // Excel writes 2217388.0
@@ -9,6 +9,35 @@ export function parseId(raw) {
 }
 /** Pasted lists: "123, MC456; 789" -> three numbers. 1,234,567 stays one text, because it can not be told what is meant. */
 export const split = (s) => (/^\D*\d{1,3}(,\d{3})+$/.test(s.trim()) ? [s] : s.split(/[,;|\/\n\t]+/)).map((x) => x.trim()).filter(Boolean);
+/** "Swift Transportation, AZ" -> { name, state }. Only a two-letter code or full state name after the last comma counts, so "Smith, Inc" stays a name. */
+export function parseName(raw) {
+    const text = String(raw ?? '').trim(); const m = text.match(/^(.*\S)\s*,\s*([A-Za-z .]+)$/);
+    const st = m && !/^(co|inc|llc|ltd|lp|corp)\.?$/i.test(m[2].trim()) ? states([m[2]]) : null;
+    return st?.ok.length === 1 && !st.bad.length ? { text, name: m[1], state: st.ok[0] } : { text, name: text, state: null };
+}
+const words = (s) => String(s ?? '').toUpperCase().replace(/['’.]/g, '').split(/[^A-Z0-9]+/).filter((w) => w && w !== 'AND');
+const ENDS = new Set(['INC', 'LLC', 'LTD', 'CORP', 'CO', 'LP', 'LLP', 'INCORPORATED', 'CORPORATION', 'COMPANY', 'LIMITED', 'LC', 'PLLC']);
+/** Words that make up the name, without "Inc", "LLC" and the like at the end. */
+export const core = (s) => { const w = words(s); while (w.length > 1 && ENDS.has(w.at(-1))) w.pop(); return w; };
+/** SQL patterns. FMCSA writes "J B HUNT" or "J.B. HUNT", so short words may be split; the exact comparison is done in rank(). */
+export const pattern = (name) => `${core(String(name).replace(/['’]/g, ' ')).map((w) => (w.length < 4 ? [...w].join('%') : w)).join('%')}%`;
+/** Best matches first: same name, then names that begin with it; active and larger carriers before others. */
+export function rank(name, rows) {
+    const want = core(name).join('');
+    const kind = (r) => { let k = 0; for (const n of [r.legal_name, r.dba_name]) { const w = core(n); if (!w.length) continue; if (w.join('') === want) k = 2; else { let s = ''; for (const x of words(n)) { s += x; if (s === want) k = Math.max(k, 1); } } } return k; };
+    return rows.map((r) => ({ r, k: kind(r) })).filter((x) => x.k)
+        .sort((a, b) => b.k - a.k || (b.r.status_code === 'A') - (a.r.status_code === 'A') || (num(b.r.power_units) ?? 0) - (num(a.r.power_units) ?? 0) || Number(a.r.dot_number) - Number(b.r.dot_number))
+        .map((x) => ({ dot: dot(x.r.dot_number), nameMatch: x.k === 2 ? 'exact' : 'starts with' }));
+}
+const DOTS = ['usdotnumber', 'usdot', 'dotnumber', 'dot', 'usdotno', 'dotno']; const MCS = ['mcnumber', 'mc', 'docketnumber', 'docket', 'mcno', 'mcmxffnumber', 'mcmxffnumbers'];
+/** A row of another dataset -> "123" or "MC456", or null. A USDOT number is preferred, because an MC number can move to another carrier. */
+export function fromRow(row) {
+    const f = new Map(Object.entries(row ?? {}).map(([k, v]) => [k.toLowerCase().replace(/[^a-z]/g, ''), v]));
+    const get = (keys) => keys.map((k) => f.get(k)).filter((v) => ['string', 'number'].includes(typeof v)).map((v) => String(v).trim());
+    for (const v of get(DOTS)) if (parseId(v)?.dot) return v;
+    for (const v of get(MCS)) { const id = parseId(v); if (id?.docket) return v; if (id) return `MC${id.dot}`; }
+    return null;
+}
 const REQ = (c) => num(c.min_cov_amount) ?? 0;
 export function report(input, d, carriers, census, ins, today) {
     const c = census ?? {}; const active = carriers.filter((x) => x.op_auth_status === 'Active');

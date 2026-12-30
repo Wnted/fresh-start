@@ -15,6 +15,8 @@ export const AUTH_SIGNALS = {
 };
 
 const CARGO = { crgo_genfreight: 'General freight', crgo_household: 'Household goods', crgo_metalsheet: 'Metal: sheets, coils, rolls', crgo_motoveh: 'Motor vehicles', crgo_drivetow: 'Drive/tow away', crgo_logpole: 'Logs, poles, lumber', crgo_bldgmat: 'Building materials', crgo_mobilehome: 'Mobile homes', crgo_machlrg: 'Machinery, large objects', crgo_produce: 'Fresh produce', crgo_liqgas: 'Liquids/gases', crgo_intermodal: 'Intermodal containers', crgo_passengers: 'Passengers', crgo_oilfield: 'Oilfield equipment', crgo_livestock: 'Livestock', crgo_grainfeed: 'Grain, feed, hay', crgo_coalcoke: 'Coal/coke', crgo_meat: 'Meat', crgo_garbage: 'Garbage/refuse', crgo_usmail: 'US mail', crgo_chem: 'Chemicals', crgo_drybulk: 'Dry bulk', crgo_coldfood: 'Refrigerated food', crgo_beverages: 'Beverages', crgo_paperprod: 'Paper products', crgo_utility: 'Utilities', crgo_farmsupp: 'Farm supplies', crgo_construct: 'Construction', crgo_waterwell: 'Water well' };
+export const CARGO_TYPES = Object.values(CARGO);
+const OPERATION = { A: 'Interstate', B: 'Intrastate, hazmat', C: 'Intrastate' };
 export const cargoOf = (c) => Object.entries(CARGO).filter(([k]) => c[k] === 'X').map(([, v]) => v);
 
 /** Anniversaries falling in [today+from, today+to]: Map 'MMDD' -> 'YYYYMMDD'. Feb 29 policies renew on Feb 28 in common years. */
@@ -48,10 +50,25 @@ export const isCovered = (rows, required, today) => coverage(rows, today) > 0 &&
 export const stillTrue = (ev, carriers, want) => carriers.some((c) => docket(c.docket_number) === docket(ev.docket_number)
     && c.op_auth_type === ev.op_auth_type && c.op_auth_status === want);
 
+const flat = (s) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim().replace(/^(ST|SAINT) /, 'SAINT ').replace(/^(FT|FORT) /, 'FORT ');
+/** "Dallas", "Dallas, TX" or the first digits of a ZIP code ("750") -> [{ city, state }, { zip }]. "750, 751" are two. */
+export const places = (list) => (list ?? []).flatMap((s) => { const t = String(s ?? '').trim(); return /^[\d\s,;-]+$/.test(t) ? t.split(/[\s,;]+/).map((z) => z.replace(/-.*/, '')) : [t]; }).filter(Boolean).map((t) => {
+    if (/^\d+$/.test(t)) return { zip: t.slice(0, 5) };
+    const m = t.match(/^(.+?)\s*,\s*([^,]+)$/); const st = m && states([m[2]]);
+    return st?.ok.length === 1 && !st.bad.length ? { city: flat(m[1]), state: st.ok[0] } : { city: flat(t) };
+});
+const inPlace = (lead, p) => (p.zip ? String(lead.zip ?? '').startsWith(p.zip) : flat(lead.city) === p.city && (!p.state || lead.state === p.state));
+
 export function passes(lead, f) {
     if (f.states?.length && !f.states.includes(lead.state)) return false;
+    if (f.places?.length && !f.places.some((p) => inPlace(lead, p))) return false;
     if (f.minPowerUnits != null && !(lead.powerUnits >= f.minPowerUnits)) return false;
     if (f.maxPowerUnits != null && !(lead.powerUnits != null && lead.powerUnits <= f.maxPowerUnits)) return false;
+    if (f.minDrivers != null && !(lead.drivers >= f.minDrivers)) return false;
+    if (f.maxDrivers != null && !(lead.drivers != null && lead.drivers <= f.maxDrivers)) return false;
+    if (f.cargoTypes?.length && !f.cargoTypes.some((t) => lead.cargo.includes(t))) return false;
+    if (f.hazmatOnly && !lead.hazmat) return false;
+    if (f.operations?.length && !f.operations.includes(lead.operation)) return false;
     if (f.requireEmail && !lead.email) return false;
     if (f.requirePhone && !lead.phone) return false;
     if (f.authorityTypes?.length && !f.authorityTypes.some((t) => lead.authorityType?.toLowerCase().includes(t))) return false;
@@ -69,13 +86,25 @@ export function toLead(signal, ev, carrier, census, policy, renews, today) {
         street: c.phy_street ?? a.bus_street_po ?? null, city: c.phy_city ?? a.bus_city ?? null,
         state: c.phy_state ?? a.bus_state_code ?? null, zip: c.phy_zip ?? a.bus_zip_code ?? null,
         authorityType: ev.op_auth_type ?? a.op_auth_type ?? null, authorityStatus: a.op_auth_status ?? null,
-        powerUnits: num(c.power_units), drivers: num(c.total_drivers), cargo: cargoOf(c), hazmat: c.hm_ind ? c.hm_ind === 'Y' : null,
+        powerUnits: num(c.power_units), drivers: num(c.total_drivers), cargo: cargoOf(c), hazmat: c.hm_ind ? c.hm_ind === 'Y' : null, operation: OPERATION[c.carrier_operation] ?? null,
         usdotRegistered: iso(c.add_date),
         insurer: policy?.insurance_company_name ?? null, policyNumber: policy?.policy_no ?? null,
         policyEffective: iso(policy?.effective_date), liabilityLimitUsd: num(policy?.max_cov_amount),
         requiredLiabilityUsd: num(a.min_cov_amount), retrievedAt: iso(today),
         source: `https://safer.fmcsa.dot.gov/query.asp?searchtype=ANY&query_type=queryCarrierSnapshot&query_param=USDOT&query_string=${dot(ev.usdot_number)}`,
     };
+}
+
+// Filters that need only the census. The address and phone can also come from the carrier table, so a missing one is not a no yet.
+const CENSUS = ['states', 'places', 'minPowerUnits', 'maxPowerUnits', 'minDrivers', 'maxDrivers', 'cargoTypes', 'hazmatOnly', 'operations', 'requireEmail'];
+export const narrow = (f) => CENSUS.some((k) => (Array.isArray(f[k]) ? f[k].length : f[k] != null && f[k] !== false));
+/** False only when the census alone already rules this carrier out. */
+export function mayPass(ev, census, f) {
+    const own = Object.fromEntries(CENSUS.map((k) => [k, f[k]]));
+    const c = census ?? {};
+    if (!c.phy_state) delete own.states;
+    if (!c.phy_state || !c.phy_city || !c.phy_zip) delete own.places;
+    return passes(toLead('', ev, null, census, null, null, null), own);
 }
 
 const STATES = { ALABAMA: 'AL', ALASKA: 'AK', ARIZONA: 'AZ', ARKANSAS: 'AR', CALIFORNIA: 'CA', COLORADO: 'CO', CONNECTICUT: 'CT', DELAWARE: 'DE', FLORIDA: 'FL', GEORGIA: 'GA', HAWAII: 'HI', IDAHO: 'ID', ILLINOIS: 'IL', INDIANA: 'IN', IOWA: 'IA', KANSAS: 'KS', KENTUCKY: 'KY', LOUISIANA: 'LA', MAINE: 'ME', MARYLAND: 'MD', MASSACHUSETTS: 'MA', MICHIGAN: 'MI', MINNESOTA: 'MN', MISSISSIPPI: 'MS', MISSOURI: 'MO', MONTANA: 'MT', NEBRASKA: 'NE', NEVADA: 'NV', 'NEW HAMPSHIRE': 'NH', 'NEW JERSEY': 'NJ', 'NEW MEXICO': 'NM', 'NEW YORK': 'NY', 'NORTH CAROLINA': 'NC', 'NORTH DAKOTA': 'ND', OHIO: 'OH', OKLAHOMA: 'OK', OREGON: 'OR', PENNSYLVANIA: 'PA', 'RHODE ISLAND': 'RI', 'SOUTH CAROLINA': 'SC', 'SOUTH DAKOTA': 'SD', TENNESSEE: 'TN', TEXAS: 'TX', UTAH: 'UT', VERMONT: 'VT', VIRGINIA: 'VA', WASHINGTON: 'WA', 'WEST VIRGINIA': 'WV', WISCONSIN: 'WI', WYOMING: 'WY', 'DISTRICT OF COLUMBIA': 'DC', 'PUERTO RICO': 'PR' };

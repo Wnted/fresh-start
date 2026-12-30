@@ -185,10 +185,10 @@ class Engine:
             if not low: break
         return best
 
-    def speakers(self, pcm, words):
+    def speakers(self, pcm, words, count=0):
         """Adds 'Speaker 1', 'Speaker 2'... to every word."""
         if self.voices is None: self.voices = Voices(f'{MODEL}/speaker.onnx', self.pool, self.cores)
-        for w, k in zip(words, self.voices.label(pcm, self.parts, words)): w.append(f'Speaker {k}')
+        for w, k in zip(words, self.voices.label(pcm, self.parts, words, count)): w.append(f'Speaker {k}')
 
     def words(self, pcm, lang=None, hint=None):
         """lang = chosen by the user, otherwise it is heard; hint = the language the feed names. Returns (words, language or None)."""

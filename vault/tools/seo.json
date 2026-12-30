@@ -1,7 +1,7 @@
 {
  "actor-ats-jobs": {
   "seoTitle": "Career Site Jobs API: Greenhouse, Ashby & more",
-  "seoDescription": "Search live jobs from 19,500+ company career sites by title, location, level, salary and remote. Full descriptions, apply links. $2 per 1,000."
+  "seoDescription": "Search live jobs from 24,500+ company career sites by title, location, level, salary and remote. Full descriptions, apply links. $2 per 1,000."
  },
  "actor-transcribe": {
   "seoTitle": "Audio to Text & Podcast Transcription, MP3, SRT",
@@ -17,6 +17,6 @@
  },
  "actor-carrier-check": {
   "seoTitle": "FMCSA Carrier Lookup API: USDOT, MC, Insurance",
-  "seoDescription": "Look up USDOT and MC numbers in bulk: authority, liability insurance on file, scheduled cancellations and safety rating. Alerts for carriers that changed."
+  "seoDescription": "Look up USDOT, MC or company name in bulk: authority, liability insurance on file, scheduled cancellations and safety rating. Alerts when one changes."
  }
 }

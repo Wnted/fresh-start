@@ -1,4 +1,4 @@
-// Public job board feeds of Greenhouse, Ashby, Lever, Recruitee, Workable, Personio, Teamtailor, BambooHR and Pinpoint -> one common job shape. A reader returns null when the board does not exist.
+// Public job board feeds of Greenhouse, Ashby, Lever, Recruitee, Workable, Personio, Teamtailor, BambooHR, Pinpoint, JazzHR and Gem -> one common job shape. A reader returns null when the board does not exist.
 const enc = encodeURIComponent;
 const day = (x) => { const d = new Date(x ?? NaN); return Number.isNaN(+d) ? null : d.toISOString().slice(0, 10); };
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', bull: '•', hellip: '…', pound: '£', euro: '€' };
@@ -31,7 +31,7 @@ export function salaryIn(t) {
 }
 const NO = { salaryMin: null, salaryMax: null, salaryCurrency: null, salaryPeriod: null };
 export const nice = (slug) => (slug.includes('.') ? siteName(slug) : slug).replace(/[-_]+/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase()).trim();
-const TYPE = { fulltime: 'Full-time', parttime: 'Part-time', intern: 'Internship', internship: 'Internship', contract: 'Contract', contractor: 'Contract', temporary: 'Temporary' };
+const TYPE = { fulltime: 'Full-time', parttime: 'Part-time', intern: 'Internship', internship: 'Internship', contract: 'Contract', contractor: 'Contract', contracted: 'Contract', parttimetofulltime: 'Full-time or part-time', temporary: 'Temporary' };
 const kind = (s) => (s ? TYPE[s.toLowerCase().replace(/[^a-z]/g, '')] ?? s : null);
 const PERIOD = { '1 YEAR': 'year', '1 MONTH': 'month', '1 WEEK': 'week', '1 DAY': 'day', '1 HOUR': 'hour' };
 const place = (s) => (s && s !== 'unspecified' ? { onsite: 'On-site', hybrid: 'Hybrid', remote: 'Remote' }[s.toLowerCase().replace(/[^a-z]/g, '')] ?? null : null);
@@ -177,11 +177,46 @@ export const READ = {
             };
         }) : null;
     },
+    // A web page, no feed per company. It has no dates; text, pay and kind of job are on the job's own page.
+    jazzhr: async (slug, get) => {
+        const x = await get(`https://${slug}.applytojob.com/apply`, true);
+        if (!x?.includes('resumator')) return null;
+        const company = unescape(/<title>([\s\S]*?)(?: - Career Page)?\s*<\/title>/.exec(x)?.[1] ?? '').trim() || nice(slug);
+        return x.split(/<li class=["']list-group-item["']>/).slice(1).flatMap((p) => {
+            const m = /<a href=["'][^"']*\/apply\/(\w+)(\/[^"'?]*)?[^"']*["'][^>]*>([\s\S]*?)<\/a>/.exec(p); if (!m) return [];
+            const icon = (n, from = p) => text(new RegExp(`fa-${n}['"]></i>([\\s\\S]*?)</(?:li|div)>`).exec(from)?.[1]) || null;
+            const location = icon('map-marker'); const title = text(m[3]); const url = `https://${slug}.applytojob.com/apply/${m[1]}${m[2] ?? ''}`;
+            const w = /\bhybrid\b/i.test(`${location} ${title}`) ? 'Hybrid' : /\bremote\b/i.test(`${location} ${title}`) && !/\b(not|non)[ -]remote/i.test(title) ? 'Remote' : null;
+            return [{
+                id: `jazzhr:${m[1]}`, title, company, location, workplaceType: w, remote: w === 'Remote', department: icon('sitemap'), employmentType: null, postedAt: null, late: 'undated', url, applyUrl: url,
+                more: async () => {
+                    const h = await get(url, true); const i = h?.search(/<div[^>]*id=["']job-description["'][^>]*>/) ?? -1;
+                    if (i < 0) throw new Error('the job is gone');
+                    // The description's own <div>: count opening and closing ones.
+                    let n = 0; let end = h.length; for (const t of h.slice(i).matchAll(/<(\/)?div\b/gi)) { n += t[1] ? -1 : 1; if (!n) { end = i + t.index; break; } }
+                    const d = text(h.slice(i, end)); const head = h.slice(h.indexOf('job-attributes-container"'), i);
+                    return { ...NO, ...(salaryIn(icon('(?:money|usd|dollar)', head) ?? '') ?? salaryIn(d)), ...(kind(icon('clock-o', head)) ? { employmentType: kind(icon('clock-o', head)) } : {}), description: d };
+                },
+            }];
+        });
+    },
+    gem: async (slug, get) => {
+        const r = await get(`https://api.gem.com/job_board/v0/${enc(slug)}/job_posts/`);
+        return Array.isArray(r) ? r.map((j) => {
+            const w = place(j.location_type);
+            return {
+                id: `gem:${j.id}`, title: j.title?.trim(), company: nice(slug), workplaceType: w, remote: w === 'Remote',
+                location: [...new Set([j.location?.name?.trim(), ...(j.offices ?? []).map((o) => o.location?.name?.trim())])].filter(Boolean).join('; ') || null,
+                department: j.departments?.[0]?.name || null, employmentType: kind(j.employment_type), postedAt: day(j.first_published_at ?? j.created_at), url: j.absolute_url, applyUrl: j.absolute_url,
+                more: () => { const d = text(j.content) || (j.content_plain ?? '').trim(); return { ...NO, ...salaryIn(d), description: d }; },
+            };
+        }) : null;
+    },
 };
 const hostOf = (s) => /^(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[:/?#]\S*)?$/i.exec(String(s).trim())?.[1].toLowerCase() ?? null;
 /** jobs.acme.co.uk -> acme */
 export function siteName(host) { const p = host.split('.'); return (p.length > 2 && /^(co|com|org|net|ac)$/.test(p.at(-2)) ? p.at(-3) : p.at(-2)) ?? host; }
-const SYSTEM = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|recruitee\.com|bamboohr\.com|teamtailor\.com|personio\.(de|com)|pinpointhq\.com)$/;
+const SYSTEM = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|recruitee\.com|bamboohr\.com|teamtailor\.com|personio\.(de|com)|pinpointhq\.com|applytojob\.com|gem\.com)$/;
 /** Career site on the company's own address (jobs.acme.com) that runs on Recruitee or Teamtailor: the address itself is the board.
  *  ask(url) returns the text or null. Teamtailor sites can ask automated readers to stay away in robots.txt: { optedOut: true }. */
 export async function ownSite(s, ask) {
@@ -191,6 +226,14 @@ export async function ownSite(s, ask) {
     const x = await ask(`https://${h}/jobs.rss?per_page=1`);
     if (!x?.includes('<rss') || !/teamtailor/i.test(x)) return null;
     return /search=no/i.test(await ask(`https://${h}/robots.txt`) ?? '') ? { optedOut: true } : { ats: 'teamtailor', slug: h };
+}
+const k = (x) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const tables = new WeakMap();
+/** Name or address without signs -> its boards, made once per list: a long list of companies is looked up at once. */
+function byKey(known) {
+    let m = tables.get(known);
+    if (!m) { tables.set(known, m = new Map()); for (const b of known) for (const n of new Set([k(b.slug), k(b.name)])) if (n) { if (m.has(n)) m.get(n).push(b); else m.set(n, [b]); } }
+    return m;
 }
 /** A job board link, website or the board's own short name -> boards to try. */
 export function parseCompany(s, known) {
@@ -203,11 +246,14 @@ export function parseCompany(s, known) {
     if (a) { let x = a[1]; try { x = decodeURIComponent(x); } catch { /* keep */ } return [{ ats: 'ashby', slug: x }]; }
     const h = /([\w-]+)\.(recruitee\.com|bamboohr\.com|teamtailor\.com|jobs\.personio\.(?:de|com)|pinpointhq\.com)/i.exec(t);
     if (h) return [{ ats: h[2].split('.').at(-2).replace('hq', ''), slug: h[1].toLowerCase() }];
+    const z = /([\w-]+)\.applytojob\.com/i.exec(t);
+    if (z) return [{ ats: 'jazzhr', slug: z[1].toLowerCase() }];
+    const g = /(?:jobs\.gem\.com|api\.gem\.com\/job_board\/v0)\/([\w.-]+)/i.exec(t);
+    if (g) return [{ ats: 'gem', slug: g[1] }];
     const o = /apply\.workable\.com\/(?:api\/v1\/widget\/accounts\/)?(?!j\/)([\w-]+)/i.exec(t);
     if (o) return [{ ats: 'workable', slug: o[1].toLowerCase() }];
-    const k = (x) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
     const w = k(t.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\.(com|io|ai|co|org|net|dev|app)(\/.*)?$/i, ''));
-    const by = (n) => (n ? known.filter((b) => k(b.slug) === n || k(b.name) === n) : []);
+    const by = (n) => (n ? byKey(known).get(n) ?? [] : []);
     const r = by(w); const host = r.length ? null : hostOf(t);
     return host && !SYSTEM.test(host) ? by(k(siteName(host))) : r; // acme.de, jobs.acme.com
 }

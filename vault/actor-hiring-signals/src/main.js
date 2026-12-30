@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { Actor, log } from 'apify';
 import { boardUrl } from './boards.js';
-import { parseInput, split, resolve, readBoard } from './resolve.js';
+import { fromRow, parseInput, split, resolve, readBoard } from './resolve.js';
 import { analyse } from './signals.js';
 
 await Actor.init();
-const { companies = [], keywords = [], onlyChanges = false, includeAllRoles = false } = (await Actor.getInput()) ?? {};
+const { companies = [], dataset, maxFromDataset = 500, keywords = [], onlyChanges = false, includeAllRoles = false } = (await Actor.getInput()) ?? {};
 const today = new Date().toISOString().slice(0, 10);
 const UA = { 'User-Agent': 'Mozilla/5.0 (compatible; HiringSignals/1.0)' };
 const sleep = (ms) => new Promise((s) => setTimeout(s, ms));
@@ -36,7 +36,19 @@ async function page(url) {
 }
 
 const inputs = [...new Set(companies.flatMap(split))].map(parseInput);
-if (!inputs.length) await Actor.exit('Add at least one company website.', { exitCode: 1 });
+if (dataset) {
+    let total = 0; let found = 0; let added = 0; const hosts = new Set(inputs.map((x) => x.host ?? x.text));
+    try {
+        await (await Actor.openDataset(dataset, { forceCloud: Actor.isAtHome() })).forEach((row) => {
+            total++; const text = fromRow(row); if (!text) return; found++;
+            const x = parseInput(text); const h = x.host ?? x.text; if (hosts.has(h) || added >= maxFromDataset) return;
+            hosts.add(h); added++; inputs.push(x);
+        });
+    } catch (e) { await Actor.exit(`The dataset could not be read. Choose it in the input, so that this Actor may read it (${e.message}).`, { exitCode: 1 }); }
+    log.info(`${found} of ${total} dataset rows have a company website, ${added} different companies taken${added >= maxFromDataset ? ' (your limit)' : ''}.`);
+    if (!inputs.length) await Actor.exit('No row of this dataset has a company website.', { exitCode: 1 });
+}
+if (!inputs.length) await Actor.exit('Add at least one company website or name, or a dataset.', { exitCode: 1 });
 const store = await Actor.openKeyValueStore('hiring-signals-last');
 const key = (x) => createHash('sha256').update(x.host ?? `${x.board.ats}/${x.board.slug}`.toLowerCase()).digest('hex').slice(0, 40);
 // Paid events go out one at a time: the SDK checks the buyer's budget before it charges, so events at the same moment would hand out unpaid rows.
@@ -73,7 +85,7 @@ async function one(x) {
         let res;
         if (!onlyChanges || changed) {
             reported++;
-            res = await paid(() => Actor.pushData({ company: x.text, found: true, ...r, jobBoard: board.ats, jobBoardId: board.slug, checkedAt: new Date().toISOString(), ...(includeAllRoles ? { roles: all } : {}) }, 'company-report'));
+            res = await paid(() => Actor.pushData({ company: x.text, found: true, ...r, jobBoard: board.ats, jobBoardId: board.slug, jobBoardUrl: boardUrl(board), matchedName: x.matchedName ?? null, checkedAt: new Date().toISOString(), ...(includeAllRoles ? { roles: all } : {}) }, 'company-report'));
         } else res = await paid(() => Actor.charge({ eventName: 'company-unchanged' }));
         // Not delivered because the buyer's limit was reached: keep the old memory so the change is reported next time.
         if (res?.eventChargeLimitReached && res.chargedCount === 0) { limit = true; if (!onlyChanges || changed) reported--; return null; }

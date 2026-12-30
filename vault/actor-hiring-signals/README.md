@@ -1,6 +1,6 @@
 # Hiring signals: watch companies' job boards for new roles
 
-Paste company websites. Get **one row per company**: how many roles are open, in which teams, and what is **new or closed since your last run**.
+Paste company websites or names. Get **one row per company**: how many roles are open, in which teams, and what is **new or closed since your last run**.
 
 Made for sales teams, recruiters, agencies and investors who follow a list of accounts.
 
@@ -19,6 +19,14 @@ Made for sales teams, recruiters, agencies and investors who follow a list of ac
 | `HIRING_STARTED`, `HIRING_STOPPED` | Went from no open roles to some, or the other way round |
 | `KEYWORD_MATCH` | A new role has one of your keywords (first run: any open role) |
 
+## Use the companies another scraper found
+Choose its results under **Dataset with companies**. Fields such as `website`, `domain` or `companyWebsite` are read, each company once. Rows with only a LinkedIn or Google Maps link are skipped.
+
+## Only have company names?
+Enter the name as it is. It is looked up in a list of about 24,500 companies with a job board. Only exactly the same name counts (capitals and endings such as Inc. or GmbH do not matter), and `matchedName` and `jobBoardUrl` show which company was read. Two companies can share a name, so check these once.
+
+If several job boards have the name, you get their links to choose from. If none has it, enter the website. Both are free of charge.
+
 ## Watch a list every week
 1. Paste your companies and turn on **Only report changes**.
 2. Save it as a task and add a schedule.
@@ -27,10 +35,10 @@ Made for sales teams, recruiters, agencies and investors who follow a list of ac
 The first run reports every company. After that you get only those with new or closed roles. Unchanged companies cost much less.
 
 ## Which companies work
-Companies that use **Greenhouse, Lever, Ashby, Workable, Recruitee, Personio, Teamtailor, BambooHR, Pinpoint or Workday**. The Actor finds the company's job board from its website and reads it through the public job board API.
+Companies that use **Greenhouse, Lever, Ashby, Workable, Recruitee, Personio, Teamtailor, BambooHR, Pinpoint, JazzHR, Gem or Workday**. The Actor finds the company's job board from its website and reads it through the public job board API.
 
 - Workday: sites with 2,000 or more open roles are not supported, and many Workday sites refuse automated readers (in our tests most of them). You then get an error for that company, free of charge. If the company's own site hides the link, paste it, for example `https://salesforce.wd12.myworkdayjobs.com/Slack`.
-- BambooHR and Pinpoint give no posting dates: `postedLast30Days` is empty, and leadership hires are only signalled from the second run on.
+- BambooHR, Pinpoint and JazzHR give no posting dates: `postedLast30Days` is empty, and leadership hires are only signalled from the second run on.
 - Teamtailor and Recruitee career sites on the company's own address work too. Sites that ask automated readers to stay away in their robots.txt are skipped, free of charge.
 - Home-made career pages are not supported.
 - Some sites hide or block their job links. Then a Greenhouse, Ashby, Lever, Personio, Recruitee or Teamtailor board with the company's name is used, but only if the board's own text links to the website or the website mentions that job system and links no other company's board. A board with the right name but without such proof is only shown in `error`, free of charge. If nothing is found, paste the job board link itself, for example `https://jobs.lever.co/palantir`.
@@ -56,6 +64,10 @@ This waits for the rows, up to 5 minutes. For longer runs start the Actor and re
 
 ## Questions
 **Do I need to know which job board a company uses?** No. Paste the website and the Actor looks for the board.
+
+**Can I use company names instead of websites?** Yes, for companies on our list. A website finds more companies, because it is searched live.
+
+**Can I check the companies from a lead list or a Google Maps scraper?** Yes. Choose that run's dataset under **Dataset with companies**.
 
 **Can I get every open role, not only the new ones?** Yes. Turn on **Include every open role**.
 

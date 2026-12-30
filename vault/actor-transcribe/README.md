@@ -1,6 +1,6 @@
 # Podcast & audio transcription: RSS feeds, MP3 and video to text
 
-Turn podcast episodes, audio files and video files into **text with punctuation, timestamps and subtitles**. Paste an RSS feed, an Apple Podcasts link or links to files, or upload your own. No API key needed.
+Turn podcast episodes, audio files and video files into **text with punctuation, timestamps and subtitles**. Paste an RSS feed, an Apple Podcasts link or links to files, upload your own, or choose the dataset of another scraper. No API key needed.
 
 Made for newsletters and media monitoring, show notes, SEO pages, subtitles, research, and for feeding podcasts to an AI.
 
@@ -13,14 +13,22 @@ Turn on **Tell speakers apart** and the text, segments and subtitles say who is 
 > **Speaker 4:** And joining me to talk about all of this is indicator host Waylon Wong. Hi, Waylon.
 > **Speaker 5:** Is it like thumb on the nose?
 
-In our test with the first 10 minutes of 8 talk recordings that were not used for tuning (VoxConverse, 2 to 14 speakers), 4.6% of the speech went to the wrong speaker. In 4 whole meetings of 27 to 49 minutes with 4 people (AMI, also not used for tuning) it was 3.6%. It works best with 2 to 5 clear voices. In files over about 12 minutes, someone who speaks for less than 0.4% of the time (15 seconds in an hour) is counted with the most similar voice. In large groups similar voices can be joined, and people talking at the same time get one label.
+In our test with the first 10 minutes of 8 talk recordings that were not used for tuning (VoxConverse, 2 to 14 speakers), 4.6% of the speech went to the wrong speaker. In 4 whole meetings of 27 to 49 minutes with 4 people (AMI, also not used for tuning) it was 3.6%. It works best with 2 to 5 clear voices. In files over about 12 minutes, someone who speaks for less than 0.4% of the time (15 seconds in an hour) is counted with the most similar voice. If you know how many people talk, fill in **Maximum number of speakers**, so that nobody is split into extra voices. In large groups similar voices can be joined, and people talking at the same time get one label.
 
 ## Price
 **$0.006 per started minute of audio.** That is $0.36 for one hour. Telling speakers apart adds $0.002 per minute ($0.12 for one hour), only when you turn it on.
 
 - Files that cannot be read or have no speech are free.
 - Set a maximum cost per run and the run stops there. The last file is then transcribed up to your limit and marked `complete: false`.
+- **Maximum minutes per run** stops after a number of minutes in total, **Maximum minutes per file** takes only the start of each file.
 - Try it with **Maximum minutes per file** set to 5.
+
+## Transcribe what another scraper found
+Run a scraper that gives direct links to audio or video files, then choose its dataset under **Dataset of another scraper**. The rows with a file link (`videoUrl`, `audioUrl`, `mediaUrls`, `downloadUrl` and similar fields, or any link that ends in mp3, mp4 and so on) are transcribed, each file once. Every transcript has the `title` and the `sourceUrl` of the post, so you can put the two tables together.
+
+- Rows with only a link to a web page, such as a YouTube watch page, are skipped and cost nothing.
+- File links of social networks often expire after some hours, so start this soon after the scraper.
+- With **Only new** turned on, a post that was transcribed before is skipped, even when its file link has changed.
 
 ## Every new episode, automatically
 1. Add your podcasts and turn on **Only new episodes since the last run**.
@@ -75,7 +83,7 @@ This waits for the rows, up to 5 minutes. For longer runs start the Actor and re
 ## Questions
 **How do I turn an MP3 into text?** Upload it, or paste its link under **Audio or video files**, and start. Dropbox and Google Drive share links work too. MP4, M4A, WAV and other formats work the same way.
 
-**How do I transcribe a whole podcast?** Paste its RSS feed or Apple Podcasts link and raise **Episodes per podcast**.
+**How do I transcribe a whole podcast?** Paste its RSS feed or Apple Podcasts link and raise **Episodes per podcast**. **Only episodes published since** takes a date or a time such as 7 days.
 
 **Can I make subtitles?** Yes. Choose `srt` or `vtt` as an output format.
 

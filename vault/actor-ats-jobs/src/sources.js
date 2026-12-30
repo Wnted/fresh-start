@@ -30,7 +30,7 @@ export function salaryIn(t) {
     return { salaryMin: min, salaryMax: max, salaryCurrency: m[7]?.toUpperCase() ?? (m[2] === '$' && /^CA?$/.test(pre) ? 'CAD' : m[2] === '$' && /^AU?$/.test(pre) ? 'AUD' : CUR[m[2]]), salaryPeriod: 'year' };
 }
 const NO = { salaryMin: null, salaryMax: null, salaryCurrency: null, salaryPeriod: null };
-export const nice = (slug) => slug.replace(/[-_]+/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase()).trim();
+export const nice = (slug) => (slug.includes('.') ? siteName(slug) : slug).replace(/[-_]+/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase()).trim();
 const TYPE = { fulltime: 'Full-time', parttime: 'Part-time', intern: 'Internship', internship: 'Internship', contract: 'Contract', contractor: 'Contract', temporary: 'Temporary' };
 const kind = (s) => (s ? TYPE[s.toLowerCase().replace(/[^a-z]/g, '')] ?? s : null);
 const PERIOD = { '1 YEAR': 'year', '1 MONTH': 'month', '1 WEEK': 'week', '1 DAY': 'day', '1 HOUR': 'hour' };
@@ -85,7 +85,7 @@ export const READ = {
         }) : null;
     },
     recruitee: async (slug, get) => {
-        const r = await get(`https://${slug}.recruitee.com/api/offers/`);
+        const r = await get(`https://${slug.includes('.') ? slug : `${slug}.recruitee.com`}/api/offers/`);
         return r?.offers ? r.offers.map((j) => {
             const w = j.remote ? 'Remote' : j.hybrid ? 'Hybrid' : j.on_site ? 'On-site' : null; const s = j.salary;
             return {
@@ -131,7 +131,7 @@ export const READ = {
     teamtailor: async (slug, get) => {
         const items = [];  let name = null;
         for (let o = 0; o < 3000; o += 200) {
-            const x = await get(`https://${slug}.teamtailor.com/jobs.rss?per_page=200&offset=${o}`, true);
+            const x = await get(`https://${slug.includes('.') ? slug : `${slug}.teamtailor.com`}/jobs.rss?per_page=200&offset=${o}`, true);
             if (!x?.includes('<rss')) return null;
             name ??= unescape(/<channel>\s*<title>([\s\S]*?)<\/title>/.exec(x)?.[1] ?? '').trim();
             const p = [...x.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => m[1]); items.push(...p);
@@ -178,7 +178,21 @@ export const READ = {
         }) : null;
     },
 };
-/** A job board link or the board's own short name -> boards to try. */
+const hostOf = (s) => /^(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[:/?#]\S*)?$/i.exec(String(s).trim())?.[1].toLowerCase() ?? null;
+/** jobs.acme.co.uk -> acme */
+export function siteName(host) { const p = host.split('.'); return (p.length > 2 && /^(co|com|org|net|ac)$/.test(p.at(-2)) ? p.at(-3) : p.at(-2)) ?? host; }
+const SYSTEM = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|recruitee\.com|bamboohr\.com|teamtailor\.com|personio\.(de|com)|pinpointhq\.com)$/;
+/** Career site on the company's own address (jobs.acme.com) that runs on Recruitee or Teamtailor: the address itself is the board.
+ *  ask(url) returns the text or null. Teamtailor sites can ask automated readers to stay away in robots.txt: { optedOut: true }. */
+export async function ownSite(s, ask) {
+    const h = hostOf(s); if (!h || SYSTEM.test(h) || h.replace(/^www\./, '').split('.').length < 3) return null;
+    const o = await ask(`https://${h}/api/offers/`);
+    try { if (Array.isArray(JSON.parse(o).offers)) return { ats: 'recruitee', slug: h }; } catch { /* another system */ }
+    const x = await ask(`https://${h}/jobs.rss?per_page=1`);
+    if (!x?.includes('<rss') || !/teamtailor/i.test(x)) return null;
+    return /search=no/i.test(await ask(`https://${h}/robots.txt`) ?? '') ? { optedOut: true } : { ats: 'teamtailor', slug: h };
+}
+/** A job board link, website or the board's own short name -> boards to try. */
 export function parseCompany(s, known) {
     const t = String(s).trim();
     const l = /(?:job-boards|boards|boards-api)(?:\.eu)?\.greenhouse\.io\/(?:v1\/boards\/)?(?:embed\/job_board(?:\/js)?\?for=)?([\w-]+)/i.exec(t);
@@ -193,5 +207,7 @@ export function parseCompany(s, known) {
     if (o) return [{ ats: 'workable', slug: o[1].toLowerCase() }];
     const k = (x) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
     const w = k(t.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\.(com|io|ai|co|org|net|dev|app)(\/.*)?$/i, ''));
-    return w ? known.filter((b) => k(b.slug) === w || k(b.name) === w) : [];
+    const by = (n) => (n ? known.filter((b) => k(b.slug) === n || k(b.name) === n) : []);
+    const r = by(w); const host = r.length ? null : hostOf(t);
+    return host && !SYSTEM.test(host) ? by(k(siteName(host))) : r; // acme.de, jobs.acme.com
 }

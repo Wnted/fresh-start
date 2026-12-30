@@ -1,6 +1,6 @@
 import { Actor, log } from 'apify';
 import { T, ymd, dot, docket, chunk } from './lib.js';
-import { parseId, report, snapshot, diff } from './check.js';
+import { parseId, split, report, snapshot, diff } from './check.js';
 
 await Actor.init();
 const { carriers: raw = [], onlyChanges = false, appToken } = (await Actor.getInput()) ?? {};
@@ -24,10 +24,17 @@ async function soql(id, query) {
 const inn = (a) => a.map((x) => `'${x}'`).join(',');
 const group = (rows, k) => Map.groupBy(rows, (r) => dot(r[k]));
 
-const inputs = [...new Set(raw.map((s) => String(s).trim()).filter(Boolean))].map((text) => ({ text, id: parseId(text) }));
+const inputs = [...new Set(raw.flatMap((s) => split(String(s ?? ''))))].map((text) => ({ text, id: parseId(text) }));
 if (!inputs.length) await Actor.exit('Add at least one USDOT or MC number.', { exitCode: 1 });
 const store = onlyChanges ? await Actor.openKeyValueStore('carrier-check-last') : null;
 let checked = 0; let changed = 0; let missing = 0; let same = 0; let limit = false; const done = new Set();
+// Apify can move a run to another server: it then starts again with the same dataset. Rows already there were paid, so they are not sold twice.
+// Carriers without a change give no row, so they are kept in a list.
+const kv = await Actor.openKeyValueStore(); const unchanged = (await kv.getValue('UNCHANGED')) ?? [];
+const rows = (await (await Actor.openDataset()).getData({ fields: ['input', 'usdotNumber', 'error'] })).items;
+const delivered = new Set(rows.filter((r) => !r.error).map((r) => String(r.usdotNumber))); const ready = new Set([...unchanged, ...delivered]); const told = new Set(rows.filter((r) => r.error).map((r) => r.input));
+changed = rows.length - told.size; checked = changed + unchanged.length; missing = told.size;
+const miss = async (input, error) => { if (!told.has(input)) { missing++; await Actor.pushData({ input, found: false, error }); } };
 
 async function batchRun(batch) {
     const mcs = batch.filter((x) => x.id.docket).map((x) => x.id.docket);
@@ -44,10 +51,12 @@ async function batchRun(batch) {
     ])).map((r, n) => group(r, n === 1 ? 'dot_number' : 'usdot_number')) : [new Map(), new Map(), new Map()];
     for (const { text, id } of batch) {
         const d = id.dot;
-        if (!d || (!car.has(d) && !cen.has(d))) { missing++; await Actor.pushData({ input: text, found: false, error: 'No such number in the FMCSA files.' }); continue; }
+        if (!d || (!car.has(d) && !cen.has(d))) { await miss(text, 'No such number in the FMCSA files.'); continue; }
         if (done.has(d)) { same++; log.info(`${text} is the same carrier as an earlier number (USDOT ${d}): reported once.`); continue; }
         done.add(d);
         const r = report(text, d, car.get(d) ?? [], cen.get(d)?.[0], ins.get(d) ?? [], today);
+        // The run may have stopped between the paid row and its memory: without this the same change would be sold again next time.
+        if (ready.has(d)) { if (store && delivered.has(d)) await store.setValue(`DOT-${d}`, snapshot(r)); continue; }
         const old = store ? await store.getValue(`DOT-${d}`) : null;
         const changes = diff(old, r);
         let res;
@@ -55,11 +64,12 @@ async function batchRun(batch) {
         // Not delivered because the buyer's limit was already reached: keep the old memory so the change is reported next time.
         if (res?.eventChargeLimitReached && res.chargedCount === 0) { limit = true; if (!store || !old || changes.length) changed--; return; }
         checked++;
+        if (store && old && !changes.length) { unchanged.push(d); await kv.setValue('UNCHANGED', unchanged); }
         if (store) await store.setValue(`DOT-${d}`, snapshot(r));
         if (res?.eventChargeLimitReached) { limit = true; return; }
     }
 }
-for (const x of inputs.filter((y) => !y.id)) { missing++; await Actor.pushData({ input: x.text, found: false, error: 'Not a USDOT, MC, FF or MX number.' }); }
+for (const x of inputs.filter((y) => !y.id)) await miss(x.text, 'Not a USDOT, MC, FF or MX number.');
 try {
     for (const b of chunk(inputs.filter((x) => x.id), 150)) { await batchRun(b); if (limit) break; await Actor.setStatusMessage(`${checked} of ${inputs.length} carriers checked`); }
 } catch (e) { log.error(e.message); await Actor.fail(`${e.message}. ${checked} carriers were checked before this.`); }

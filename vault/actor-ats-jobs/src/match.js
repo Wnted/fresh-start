@@ -1,3 +1,5 @@
+import { kindsIn } from './facts.js';
+
 const STOP = new Set(['and', 'the', 'of', 'for', 'in', 'to', 'a', 'an', 'at', 'with', 'or', 'on', 'de']);
 export const plain = (s) => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 /** Words of a text without accents, punctuation and filler words. Keeps c++, c#, .net and node.js whole. */
@@ -89,13 +91,21 @@ export function titleHas(title, phrase) {
 export function matches(job, f) {
     if (f.titles.length && !f.titles.some((p) => titleHas(job.title, p))) return false;
     if (f.exclude.some((p) => titleHas(job.title, p))) return false;
-    if (f.remoteOnly && !job.remote) return false;
+    if (f.workplace?.length && job.workplaceType && !f.workplace.includes(job.workplaceType)) return false;
+    if (f.kinds?.length && job.employmentType && !kindsIn(job.employmentType).some((k) => f.kinds.includes(k))) return false;
+    if (f.notIn?.length && job.location && f.notIn.some((p) => inPlace(job.location, p))) return false;
     if (f.locations.length && !f.locations.some((p) => inPlace(job.location ?? '', p) || (job.remote && /^\s*remote\s*$/i.test(p)))) return false;
     if (f.since && !job.late && (!job.postedAt || job.postedAt < f.since)) return false;
     return true;
 }
 /** Filters that need the description or salary, checked last. A keyword line fits when all its words are in the title or description. */
 export function matchesText(job, extra, f) {
+    // What the board did not say was looked up in the text (facts.js). Still unknown does not fit a filter.
+    if (f.workplace?.length && !f.workplace.includes(extra.workplaceType)) return false;
+    if (f.kinds?.length && !kindsIn(extra.employmentType).some((k) => f.kinds.includes(k))) return false;
+    if (f.levels?.length && !f.levels.includes(extra.seniority)) return false;
+    if (f.withSalary && !extra.salaryMax && !extra.salaryMin) return false;
+    if (f.notIn?.length && extra.location && f.notIn.some((p) => inPlace(extra.location, p))) return false;
     if (f.minSalary) {
         const top = extra.salaryMax ?? extra.salaryMin; const year = { year: 1, month: 12, week: 52, day: 260, hour: 2080 }[extra.salaryPeriod];
         if (!top || !year || top * year < f.minSalary) return false;

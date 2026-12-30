@@ -5,7 +5,7 @@ import numpy as np
 import sherpa_onnx as so
 from feeds import UA, filename
 from speakers import Voices
-from text import foreign, language, script, spread, to_words
+from text import foreign, language, rejoin, script, seam, spread, to_words
 
 RATE = 16000
 MODEL = os.environ.get('MODEL_DIR', '/model')
@@ -109,6 +109,8 @@ NEAR = dict(gl='es', no='da', nn='da', bs='hr', sr='hr', mk='bg', be='ru', ca='e
 
 # Languages that are read in shorter pieces (seconds): on 24 the model slides into English in most French and Spanish talk, and Polish has more errors. The others are a little better on 24.
 SHORT = dict(es=12, pl=12, fr=9)
+# Hearing the neighbours of a piece makes the model slide more in these (French 2 -> 8 of 20 pieces), so they are read without.
+ALONE = {'es', 'fr'}
 
 
 def decide(votes):
@@ -164,6 +166,14 @@ class Engine:
         s = self.r.create_stream(); s.accept_waveform(RATE, pcm[a:b].astype(np.float32) / 32768); self.r.decode_stream(s)
         return to_words(s.result.tokens, s.result.timestamps, a / RATE, b / RATE)
 
+    def piece(self, pcm, cs, i, tail=2.0):
+        """Reads piece i and `tail` seconds of the next one: otherwise the model ends the sentence at every cut. Returns (its words, the words
+        heard after it). Not the seconds before it: with those the model lost first words ("nie wiem" became "wiem")."""
+        a, b = cs[i]
+        if i + 1 == len(cs) or cs[i + 1][0] - b >= RATE: return self.read(pcm, a, b), []
+        w = self.read(pcm, a, min(cs[i + 1][1], b + int(tail * RATE))); end = (b + cs[i + 1][0]) / 2 / RATE
+        return [x for x in w if x[0] < end], [x for x in w if x[0] >= end]
+
     def reread(self, pcm, a, b, words, lang):
         """A piece with English words in another language is cut or read with its surroundings; kept only when clearly better."""
         said = lambda w: ' '.join(x[2] for x in w)
@@ -185,7 +195,10 @@ class Engine:
         self.parts = speech(pcm); cs = chunks(shorten(pcm, self.parts), len(pcm)); votes = [] if lang else self.votes(pcm, cs)
         size = min(SHORT.get(k, 24) for k in (lang, hint, *(NEAR.get(v, v) for v in votes)))
         if size < 24: cs = chunks(shorten(pcm, self.parts, size), len(pcm), size, short=min(8, size * 2 // 3))
-        res = list(self.pool.map(lambda c: self.read(pcm, *c), cs))
+        if ALONE & {lang, hint, *(NEAR.get(v, v) for v in votes)}: res = list(self.pool.map(lambda c: self.read(pcm, *c), cs))
+        else:
+            both = list(self.pool.map(lambda i: self.piece(pcm, cs, i), range(len(cs)))); res = [x for x, _ in both]
+            for (x, after), y in zip(both, res[1:]): seam(x, after, y)
         said = lambda w: ' '.join(x[2] for x in w)
         # A piece in another alphabet than the rest is nearly always a wrong guess of the language: read it again together with its neighbour.
         kinds = [script(said(w)) for w in res]; count = collections.Counter(k for k in kinds if k); main = None
@@ -212,4 +225,6 @@ class Engine:
         if main in (None, 'latin'):
             todo = [i for i, w in enumerate(res) if w and i not in fixed and each[i] not in (None, 'en') and foreign(said(w), each[i])]
             for i, w in zip(todo, self.pool.map(lambda i: self.reread(pcm, *cs[i], res[i], each[i]), todo)): res[i] = w
+        for a, b, x, y in zip(res, res[1:], each, each[1:]):
+            if x == y: rejoin(a, b, x)
         return [x for w in res for x in w], lang

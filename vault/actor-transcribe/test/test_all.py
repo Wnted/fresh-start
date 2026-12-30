@@ -10,6 +10,14 @@ class T(unittest.TestCase):
         n, l, e = feeds.parse_feed(X); self.assertEqual((n, l), ('Show', 'es')); self.assertEqual([x['title'] for x in e], ['New', 'Old'])
         self.assertEqual(e[0]['id'], 'https://x.com/b.mp3?x=1&y=2'); self.assertEqual(e[1]['feedSeconds'], 3723); self.assertEqual(e[1]['publishedAt'], '2025-12-01')
         with self.assertRaises(ValueError): feeds.parse_feed('<html></html>')
+    def test_odd_feeds(self):
+        it = lambda g, d='', t='T', u=None: f'<item><guid>{g}</guid><title>{t}</title><pubDate>{d}</pubDate><enclosure url="http://x.org/{u or g}.mp3"/></item>'
+        ep = lambda *i, h='': feeds.parse_feed((h + '<rss><channel>' + ''.join(i) + '</channel></rss>').encode())[2]; ids = lambda *i: [e['id'] for e in ep(*i)]; D = 'Mon, 01 Jun 2026 %s:00:00 GMT'
+        self.assertEqual(ids(it('am', D % '08'), it('pm', D % '20')), ['pm', 'am'])
+        self.assertEqual(ids(it('old', 'Mon, 01 Jun 2020 08:00:00 GMT'), it('bad', 'soon'), it('new', D % '08')), ['new', 'old', 'bad'])
+        self.assertEqual(ids(it('top', 'soon'), it('b', D % '08'), it('c', 'Mon, 01 Jun 2020 08:00:00 GMT')), ['top', 'b', 'c']); self.assertEqual(ids(it('a'), it('b')), ['a', 'b'])
+        self.assertEqual(ids(it('x', D % '08'), it('x', D % '09', u='y')), ['http://x.org/y.mp3', 'http://x.org/x.mp3'])
+        self.assertEqual([e['title'] for e in ep(it('a', t='Q&nbsp;A & B &amp; C&#33; \x0b&LT;<![CDATA[ & D]]>'), h='<?xml version="1.0" encoding="UTF-8"?>')], ['Q\xa0A & B & C! < & D'])
     def test_links(self):
         self.assertEqual(feeds.web('feed://x.com/a'), 'https://x.com/a'); self.assertEqual(feeds.web('x.com/a.mp3'), 'https://x.com/a.mp3')
         for s in ('file:///etc/passwd', 'ftp://x.com/a', 'hello', '', None): self.assertIsNone(feeds.web(s), s)
@@ -21,6 +29,10 @@ class T(unittest.TestCase):
         self.assertEqual(feeds.pick(E('c', 'b'), None, ['EP B'], 5)[0][0]['id'], 'b')
     def test_foreign(self):
         self.assertEqual(text.foreign('because he come to intuir that é um mapa', 'pt'), 4); self.assertEqual(text.foreign('Dat is van de IT-afdeling, hij was er', 'nl'), 0); self.assertEqual(text.foreign('E percebe que está diante do mapa', 'pt'), 0)
+    def test_rejoin(self):
+        def go(a, b, l): a, b = ([[0, 0, w] for w in x.split()] for x in (a, b)); text.rejoin(a, b, l); return ' '.join(w[2] for w in a + b)
+        self.assertEqual(go('dit que.', 'Les gens', 'fr'), 'dit que les gens'); self.assertEqual(go('avec le.', 'Paris', 'fr'), 'avec le Paris'); self.assertEqual(go('d’ailleurs.', 'était', 'fr'), 'd’ailleurs était')
+        for x in (('Il est là.', 'Les gens', 'fr'), ('dit que?', 'les', 'fr'), ('the.', 'and', 'en'), ('', 'les', 'fr'), ('1950.', 'les', 'fr')): self.assertEqual(go(*x), f'{x[0]} {x[1]}'.strip())
     def test_cutting(self):
         try: import numpy as np, audio
         except ImportError: self.skipTest('needs the packages')
@@ -28,6 +40,24 @@ class T(unittest.TestCase):
         c = audio.shorten(x, [(0, 60 * R), (61 * R, 70 * R)])
         self.assertTrue(all(b - a <= 24 * R for a, b in c)); self.assertEqual((c[0][0], c[-1]), (0, (61 * R, 70 * R)))
         self.assertTrue(all(p[1] == q[0] for p, q in zip(c[:-2], c[1:-1]))); self.assertTrue(any(30 * R <= b <= 30 * R + R // 2 for _, b in c))
+    def test_neighbours(self):
+        try: import audio
+        except ImportError: self.skipTest('needs the packages')
+        R = audio.RATE; e = audio.Engine.__new__(audio.Engine); cs = [(0, 10 * R), (int(10.4 * R), 20 * R), (30 * R, 40 * R)]; heard = []
+        e.read = lambda pcm, a, b: heard.append((a / R, b / R)) or [[t / 10, t / 10 + 0.1, str(t)] for t in range(400) if a <= t * R / 10 < b]
+        got = [e.piece(None, cs, i) for i in range(3)]; self.assertEqual(heard, [(0, 12), (10.4, 20), (30, 40)])
+        n = lambda p: [int(w[2]) for w in p]; self.assertEqual([n(p) for p, _ in got], [[*range(102)], [*range(104, 200)], [*range(300, 400)]]); self.assertEqual(n(got[0][1]), [*range(102, 120)])
+    def test_seam(self):
+        W = lambda *a: [[t, t, w] for t, w in a]
+        def go(a, after, b): text.seam(a, after, b); return ' '.join(w[2] for w in a + b)
+        self.assertEqual(go(W((1, 'jest'), (1.9, 'tyle')), W((2.3, 'to')), W((2, 'Tyle'), (2.4, 'to'))), 'jest tyle to'); self.assertEqual(go(W((1, 'ręku')), W((2.1, 'ministra')), W((2, 'Ministra,'))), 'ręku ministra,')
+        self.assertEqual(go(W((1, 'nie')), [], W((2, 'Nie'))), 'nie Nie'); self.assertEqual(go(W((1, 'a.')), W((2, 'Po')), W((2, 'To'))), 'a. To'); self.assertEqual(go(W((1, 'a')), [], []), 'a')
+    def test_two_equal_voices(self):
+        try: import numpy as np, speakers
+        except ImportError: self.skipTest('needs the packages')
+        r = np.random.default_rng(3); a, b = speakers.unit(r.normal(size=(2, 192))); b = speakers.unit(a * 0.6 + b * 0.8); who = [0] * 150 + [1] * 150
+        g = speakers.group(speakers.unit(np.array([a, b])[who] + r.normal(size=(300, 192)) * 0.045)); self.assertEqual(len(set(g)), 2)
+        g = speakers.group(speakers.unit(a + r.normal(size=(300, 192)) * 0.045)); self.assertEqual(len(set(g)), 1)
     def test_quiet_speaker(self):
         try: import numpy as np, audio
         except ImportError: self.skipTest('needs the packages')

@@ -1,7 +1,12 @@
-import { BOARDS, findBoard, careerLinks, ownTeamtailor } from './boards.js';
+import { BOARDS, findBoard, careerLinks, ownSite } from './boards.js';
 
+/** Pasted lists: "a.com, b.com" -> two companies, only when every part looks like an address. */
+export function split(text) {
+    const s = String(text ?? '').trim(); const p = s.split(s.includes('/') ? /[\s;]+|,\s+/ : /[\s,;]+/).map((x) => x.replace(/,$/, '')).filter(Boolean);
+    return p.length > 1 && p.every((x) => /\w\.\w/.test(x)) ? p : s ? [s] : [];
+}
 export function parseInput(text) {
-    const s = String(text).trim();
+    const s = String(text).trim().replace(/^[^\s/@]+@(?=[^\s/@]+$)/, ''); // jobs@acme.com -> acme.com
     const board = findBoard(s);
     if (board) return { text: s, board };
     if (/\s/.test(s) || !/\./.test(s)) return { text: s, error: 'Give a company website or job board link, not a name.' };
@@ -14,10 +19,12 @@ export function parseInput(text) {
 
 const label = (host) => { const p = host.toLowerCase().split('.'); return p.length > 2 && /^(co|com|org|net|ac)$/.test(p.at(-2)) ? p.at(-3) : p.at(-2); };
 const plain = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+/** Is the short name part of the long one? Three letters turn up inside other words (ada in canada), so they must start it or follow go, get... */
+const within = (long, short) => (short.length > 3 ? long.includes(short) : short.length === 3 && (long.startsWith(short) || new RegExp(`^(go|get|the|join|team|try|use|my|weare)${short}`).test(long)));
 /** Does the board's name fit the website? Careers pages also link boards of subsidiaries, partners and customers. */
 export function fits(board, hosts) {
     const names = (board.ats === 'workday' ? board.slug.split('/').slice(1) : [board.slug]).map(plain);
-    return hosts.some((h) => [plain(label(h)), plain(h)].some((w) => names.some((n) => n === w || (Math.min(n.length, w.length) >= 3 && (n.includes(w) || w.includes(n))))));
+    return hosts.some((h) => [plain(label(h)), plain(h)].some((w) => names.some((n) => n === w || (n.length > w.length ? within(n, w) : within(w, n)))));
 }
 /** Greenhouse board named like the website. Only accepted with proof: its jobs live on the company's own site,
  *  or (sameName) the site already links to a sister board and the company name is the same. */
@@ -80,8 +87,8 @@ async function linked(x, page) {
     const tried = new Set(); let reached = false; let other = null; const hosts = [x.host]; const named = new Set();
     const ok = (b) => fits(b, hosts);
     const check = (b) => { if (b && !ok(b)) { other ??= b; return null; } return b; };
-    // Only on the company's own domain, not on a site it links to.
-    const own = (p) => { const b = ownTeamtailor(p.url, p.html); return b && hosts.some((h) => b.slug === h || b.slug.endsWith(`.${h}`)) ? b : null; };
+    // Only on the company's own domain (or the same name with another ending: jobs.acme.com for acme.de), not on a site it links to.
+    const own = (p) => { const b = ownSite(p.url, p.html); return b && hosts.some((h) => b.slug === h || b.slug.endsWith(`.${h}`) || (label(h).length > 3 && label(b.slug) === label(h))) ? b : null; };
     const look = async (u) => {
         if (tried.has(u) || tried.size >= 13) return null;
         tried.add(u);
@@ -107,6 +114,7 @@ async function linked(x, page) {
         if (r?.page) level2.push(...careerLinks(r.page.html, r.page.url));
     }
     for (const u of level2.slice(0, 4)) { const r = await look(u); if (r?.board) return r; }
-    return { board: null, reached, other, hosts, named };
+    // Investors and recruiters link boards of other companies: there the name of a job system says nothing about their own board.
+    return { board: null, reached, other, hosts, named: other ? new Set() : named };
 }
 export const readBoard = (b, get) => BOARDS[b.ats](b.slug, get, b.eu);

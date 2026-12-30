@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { chunk, coverage, currentPolicy, docket, dot, iso, isCovered, num, passes, renewalDays, stillTrue, toLead } from '../src/lib.js';
+import { chunk, coverage, currentPolicy, docket, dot, iso, isCovered, num, passes, renewalDays, states, stillTrue, toLead } from '../src/lib.js';
 const pol = (policy_no, effective_date, max_cov_amount = '750', x = {}) => ({ ins_form_code: 'BMC-91X', policy_no, effective_date, max_cov_amount, ...x }); const T = '20261230';
 test('small helpers', () => {
     assert.equal(iso('20260102'), '2026-01-02'); assert.equal(iso(undefined), null); assert.equal(dot('00123'), '123'); assert.equal(docket('mc-12'), 'MC12'); assert.deepEqual(chunk([1, 2, 3], 2), [[1, 2], [3]]); assert.equal(num(''), null); assert.equal(num('0'), 0); assert.equal(num('x'), null);
@@ -28,4 +28,8 @@ test('filters and status now', () => {
 test('lead row', () => {
     const l = toLead('new_authority', { usdot_number: '0012', docket_number: 'MC-9', status_change_date: '20261229', reason: 'Granted' }, null, { email_address: 'A@B.COM', crgo_meat: 'X', power_units: '3', hm_ind: 'N' }, null, null, T);
     assert.equal(l.usdotNumber, '12'); assert.equal(l.docketNumber, 'MC9'); assert.equal(l.email, 'a@b.com'); assert.deepEqual(l.cargo, ['Meat']); assert.equal(l.powerUnits, 3); assert.equal(l.hazmat, false); assert.equal(l.signalDate, '2026-12-29'); assert.equal(l.insurer, null);
+});
+test('states by code, name and pasted list', () => {
+    assert.deepEqual(states(['tx', 'New  York', 'CA, ohio', 'NC SC', 'West Virginia', 'TX']), { ok: ['TX', 'NY', 'CA', 'OH', 'NC', 'SC', 'WV'], bad: [] });
+    assert.deepEqual(states(['Texs']).bad, ['TEXS']); assert.deepEqual(states(undefined), { ok: [], bad: [] });
 });

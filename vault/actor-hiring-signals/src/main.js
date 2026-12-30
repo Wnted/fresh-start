@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Actor, log } from 'apify';
 import { boardUrl } from './boards.js';
-import { parseInput, resolve, readBoard } from './resolve.js';
+import { parseInput, split, resolve, readBoard } from './resolve.js';
 import { analyse } from './signals.js';
 
 await Actor.init();
@@ -35,7 +35,7 @@ async function page(url) {
     } catch { return null; }
 }
 
-const inputs = [...new Set(companies.map((s) => String(s).trim()).filter(Boolean))].map(parseInput);
+const inputs = [...new Set(companies.flatMap(split))].map(parseInput);
 if (!inputs.length) await Actor.exit('Add at least one company website.', { exitCode: 1 });
 const store = await Actor.openKeyValueStore('hiring-signals-last');
 const key = (x) => createHash('sha256').update(x.host ?? `${x.board.ats}/${x.board.slug}`.toLowerCase()).digest('hex').slice(0, 40);
@@ -44,6 +44,12 @@ let line = Promise.resolve();
 const paid = (fn) => { const r = line.then(() => (limit ? { chargedCount: 0, eventChargeLimitReached: true } : fn())); line = r.catch(() => {}); return r; };
 let checked = 0; let reported = 0; let missed = 0; let limit = false;
 const seen = new Set();
+// Apify can move a run to another server: it then starts again with the same dataset. Rows already there were paid, so they are not sold twice.
+// Companies without a change give no row, so they are kept in a list.
+const kv = await Actor.openKeyValueStore(); const unchanged = (await kv.getValue('UNCHANGED')) ?? [];
+const rows = (await (await Actor.openDataset()).getData({ fields: ['company', 'found'] })).items;
+const ready = new Set([...unchanged, ...rows.map((r) => r.company)]);
+reported = rows.filter((r) => r.found).length; checked = reported + unchanged.length; missed = rows.length - reported;
 
 async function one(x) {
     const miss = async (error) => { missed++; await Actor.pushData({ company: x.text, found: false, error }); };
@@ -56,7 +62,7 @@ async function one(x) {
         let board = old?.board; let jobs = board ? await readBoard(board, get) : null;
         if (!jobs) {
             const r = await resolve(x, page, get);
-            if (!r.board) return await miss(!r.other && r.same ? `A job board with this name exists, but nothing shows that it belongs to this website. If it is the right one, use this link instead of the website: ${boardUrl(r.same)}` : r.reached === false ? 'Website could not be opened.' : r.other ? `Only a job board with another name is linked. If it is the right one, use this link instead of the website: ${boardUrl(r.other)}` : 'No supported job board is linked on this website.');
+            if (!r.board) return await miss(r.same ? `A job board with this name exists, but nothing shows that it belongs to this website. If it is the right one, use this link instead of the website: ${boardUrl(r.same)}` : r.reached === false ? 'Website could not be opened.' : r.other ? `Only a job board with another name is linked. If it is the right one, use this link instead of the website: ${boardUrl(r.other)}` : 'No supported job board is linked on this website.');
             board = r.board; jobs = await readBoard(board, get);
             if (!jobs) return await miss(`The linked ${board.ats} job board is empty or does not exist.`);
         }
@@ -72,12 +78,13 @@ async function one(x) {
         // Not delivered because the buyer's limit was reached: keep the old memory so the change is reported next time.
         if (res?.eventChargeLimitReached && res.chargedCount === 0) { limit = true; if (!onlyChanges || changed) reported--; return null; }
         checked++;
+        if (onlyChanges && !changed) { unchanged.push(x.text); await kv.setValue('UNCHANGED', unchanged); }
         await store.setValue(k, { ...snapshot, board });
         if (res?.eventChargeLimitReached) limit = true;
     } catch (e) { log.warning(`${x.text}: ${e.message}`); await miss(`${e.message}.${e.permanent ? '' : ' Try again later.'}`); }
     return null;
 }
-const queue = [...inputs];
+const queue = inputs.filter((x) => !ready.has(x.text));
 await Promise.all(Array.from({ length: 8 }, async () => {
     while (queue.length && !limit) { await one(queue.shift()); await Actor.setStatusMessage(`${checked + missed} of ${inputs.length} companies done`); }
 }));

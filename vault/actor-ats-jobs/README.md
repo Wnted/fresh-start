@@ -5,7 +5,7 @@ Search open jobs by **title and location** across more than **19,500 companies**
 Made for job boards, recruiters, sales teams that look for hiring companies, and job seekers with an alert.
 
 ## What you get
-One row per job: `title`, `company`, `location`, `workplaceType`, `remote`, `department`, `employmentType`, `salaryMin`, `salaryMax`, `salaryCurrency`, `salaryPeriod`, `postedAt`, `url`, `applyUrl` and the full `description` as text.
+One row per job: `title`, `company`, `location`, `workplaceType`, `remote`, `department`, `employmentType`, `salaryMin`, `salaryMax`, `salaryCurrency`, `salaryPeriod`, `seniority`, `yearsOfExperience`, `postedAt`, `url`, `applyUrl` and the full `description` as text.
 
 ## Price
 - **$2 per 1,000 jobs**, description and salary included
@@ -27,8 +27,10 @@ The memory belongs to the search: the same titles, locations and companies share
 - At most 25 jobs per company, so one big employer does not fill your list. The newest ones go first, and different titles before the same title in another city. Change it with **Maximum number of jobs per company**. There is no limit when you name companies.
 - Locations understand countries, US states and cities: `Texas` also finds `Austin, TX`, and `Germany` also finds an office that is only called `Berlin`.
 - **Words in the description** keeps jobs that mention what you need, for example `python aws`. **Minimum yearly salary** keeps jobs that publish at least that pay.
+- **Filters**: remote, hybrid or on-site; experience level; employment type; only jobs that show a salary; job board system; and lists of titles, locations and companies to leave out.
+- Level, years of experience and, where the board does not say it, employment type and work arrangement are read from the job's own title and text by fixed rules, not by AI. When the text does not say it, the field is empty, and the job is left out if you filter on it.
 - Country names work in several languages, and `Remote` as a location finds all remote jobs.
-- For certain companies only, enter their names or job board links. Lever companies are only searched when you paste their link.
+- For certain companies only, enter their names, websites or job board links. Recruitee and Teamtailor career sites on a company's own address (like `jobs.idealo.com`) work too. Lever companies are only searched when you paste their link.
 
 ## Good to know
 - When a job board system refuses requests because it is busy, its companies are skipped so your run still ends. The final message says how many could not be read.

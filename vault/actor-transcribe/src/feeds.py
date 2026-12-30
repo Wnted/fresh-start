@@ -1,5 +1,5 @@
 """Podcast feeds and Apple Podcasts links -> episodes. Only the standard library."""
-import json, os, re, urllib.parse, urllib.request
+import collections, html, html.entities, json, os, re, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from email.message import Message
 from email.utils import parsedate_to_datetime
@@ -67,8 +67,28 @@ def date(s):
     except (ValueError, TypeError, AttributeError, IndexError): return None
 
 
+def stamp(s):
+    """Exact time, because some shows publish twice a day."""
+    try: return parsedate_to_datetime(s.strip()).timestamp()
+    except (ValueError, TypeError, AttributeError, IndexError, OverflowError): return None
+
+
+def tidy(data):
+    """Repairs what often breaks real feeds: HTML entities, a bare & and control characters."""
+    m = re.match(rb'[^>]{0,200}?encoding=["\']([\w-]+)', data)
+    try: t = data.decode(m[1].decode() if m else 'utf-8-sig', 'replace')
+    except LookupError: t = data.decode('utf-8', 'replace')
+    t = re.sub(r'^\s*\ufeff?\s*<\?xml[^>]*\?>', '', t); t = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]', '', t)
+    def fix(m):
+        if m[0].startswith('<'): return m[0]  # CDATA is taken as it is
+        if m[1] and (m[1][0] == '#' or m[1] in ('amp', 'lt', 'gt', 'quot', 'apos')): return m[0]
+        return html.escape(html.entities.html5.get(m[1] + ';', '')) or '&amp;' + m[0][1:] if m[1] else '&amp;'
+    return re.sub(r'<!\[CDATA\[.*?\]\]>|&(?:(#\d+|#x[0-9a-fA-F]+|\w+);)?', fix, t, flags=re.S)
+
+
 def parse_feed(data):
-    root = ET.fromstring(data.lstrip() if isinstance(data, bytes) else data)
+    try: root = ET.fromstring(data.lstrip() if isinstance(data, bytes) else data)
+    except ET.ParseError: root = ET.fromstring(tidy(data if isinstance(data, bytes) else data.encode()))
     ch = root.find('channel')
     if ch is None: raise ValueError('This is not a podcast RSS feed')
     get = lambda e, k: (e.findtext(k) or '').strip() or None
@@ -78,9 +98,15 @@ def parse_feed(data):
         if enc is None: continue
         url = web(enc.get('url'))
         out.append(dict(id=get(it, 'guid') or url, title=get(it, 'title') or get(it, IT + 'title'), publishedAt=date(get(it, 'pubDate')), audioUrl=url,
-                        episodeUrl=web(get(it, 'link')), feedSeconds=seconds(get(it, IT + 'duration'))))
-    # Newest first when all dates are known; otherwise the order of the feed.
-    if out and all(e['publishedAt'] for e in out): out.sort(key=lambda e: e['publishedAt'], reverse=True)
+                        episodeUrl=web(get(it, 'link')), at=stamp(get(it, 'pubDate')), feedSeconds=seconds(get(it, IT + 'duration'))))
+    # Some feeds give several episodes the same id: then the link tells them apart.
+    n = collections.Counter(e['id'] for e in out)
+    for e in out:
+        if n[e['id']] > 1: e['id'] = e['audioUrl']
+    # Newest first. An episode without a readable date stays beside its neighbour in the feed.
+    last = next((e['at'] for e in out if e['at'] is not None), 0)
+    for e in out: last = e['at'] = last if e['at'] is None else e['at']
+    out.sort(key=lambda e: e['at'], reverse=True)
     return get(ch, 'title'), (get(ch, 'language') or '')[:2].lower() or None, out
 
 

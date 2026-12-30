@@ -13,7 +13,7 @@ Turn on **Tell speakers apart** and the text, segments and subtitles say who is 
 > **Speaker 4:** And joining me to talk about all of this is indicator host Waylon Wong. Hi, Waylon.
 > **Speaker 5:** Is it like thumb on the nose?
 
-In our test with the first 10 minutes of 8 talk recordings that were not used for tuning (VoxConverse, 2 to 14 speakers), 4.6% of the speech went to the wrong speaker. It works best with 2 to 5 clear voices. In files over about 12 minutes, someone who speaks for less than 0.4% of the time (15 seconds in an hour) is counted with the most similar voice. In large groups similar voices can be joined, and people talking at the same time get one label.
+In our test with the first 10 minutes of 8 talk recordings that were not used for tuning (VoxConverse, 2 to 14 speakers), 4.6% of the speech went to the wrong speaker. In 4 whole meetings of 27 to 49 minutes with 4 people (AMI, also not used for tuning) it was 3.6%. It works best with 2 to 5 clear voices. In files over about 12 minutes, someone who speaks for less than 0.4% of the time (15 seconds in an hour) is counted with the most similar voice. In large groups similar voices can be joined, and people talking at the same time get one label.
 
 ## Price
 **$0.006 per started minute of audio.** That is $0.36 for one hour. Telling speakers apart adds $0.002 per minute ($0.12 for one hour), only when you turn it on.

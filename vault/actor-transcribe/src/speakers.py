@@ -5,6 +5,7 @@ import numpy as np
 RATE = 16000
 WIN, HOP = int(1.6 * RATE), int(0.8 * RATE)
 FAR = 0.55  # tuned on 8 VoxConverse recordings, checked on 8 others (tools/speakers_eval.py)
+SPLIT, LEAST_SPLIT = 4.0, 80
 unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-9)
 
 
@@ -36,6 +37,12 @@ def tree(X, far):
     return np.unique([root(k) for k in range(n)], return_inverse=True)[1]
 
 
+def separation(A, B):
+    """How far two groups lie apart, in spreads. One person's windows split in two: up to 4.0; the most alike pairs of people: from 5.1 (AMI meetings), a little less on groups that are not found perfectly."""
+    d = A.mean(0) - B.mean(0); a, b = A @ d, B @ d
+    return (a.mean() - b.mean()) / max(np.sqrt((a.var() + b.var()) / 2), 1e-9)
+
+
 def group(E, far=FAR, least=3.0, most=2500):
     """Fingerprints -> speaker number per window. Voices heard for under `least` seconds go to the nearest other voice.
     In long files more is needed (0.4% of the speech): an hour with two people otherwise gave 12 more voices of a few words each."""
@@ -44,9 +51,14 @@ def group(E, far=FAR, least=3.0, most=2500):
     C = unit(np.array([Y[lab == k].mean(0) for k in keep]))
     for _ in range(2):
         l = (X @ C.T).argmax(1); C = unit(np.array([X[l == k].mean(0) if (l == k).any() else C[k] for k in range(len(C))]))
+    apart = lambda i, j: min((l == i).sum(), (l == j).sum()) >= LEAST_SPLIT and separation(X[l == i], X[l == j]) > SPLIT
     while len(C) > 1:
-        s = C @ C.T - 9 * np.eye(len(C)); i, j = np.unravel_index(s.argmax(), s.shape)
-        if s[i, j] < 1 - 0.8 * far: break
+        s = C @ C.T - 9 * np.eye(len(C)); i = j = 0
+        while s.max() >= 1 - 0.8 * far:
+            i, j = np.unravel_index(s.argmax(), s.shape)
+            if not apart(i, j): break
+            s[i, j] = s[j, i] = -9; i = j = 0  # alike, but clearly two people
+        if i == j: break
         C[i] = unit(C[i] * (l == i).sum() + C[j] * (l == j).sum()); C = np.delete(C, j, 0); l = (X @ C.T).argmax(1)
     while long and len(C) > 1:
         n = np.bincount((X @ C.T).argmax(1), minlength=len(C)); k = int(n.argmin())

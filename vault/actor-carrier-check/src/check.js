@@ -1,10 +1,14 @@
 import { dot, docket, num, iso, currentPolicy, coverage, cargoOf } from './lib.js';
 /** "USDOT 123", "123" -> dot; "MC-123", "FF123", "MX123" -> docket; anything else -> null. */
 export function parseId(raw) {
-    const s = String(raw ?? '').toUpperCase().replace(/[\s#:.-]/g, '');
+    const t = String(raw ?? '').trim().toUpperCase().replace(/(\d)\.0+$/, '$1'); // Excel writes 2217388.0
+    if (/\d\D+\d/.test(t)) return null; // two numbers in one line must never become a third one
+    const s = t.replace(/[\s#:.-]/g, '');
     let m = s.match(/^(?:US)?(?:DOT)?0*(\d{1,9})$/); if (m) return { dot: m[1] };
-    m = s.match(/^(MC|FF|MX)(\d{1,10})$/); return m ? { docket: m[1] + m[2] } : null;
+    m = s.match(/^(MC|FF|MX)0*(\d{1,10})$/); return m ? { docket: m[1] + m[2] } : null;
 }
+/** Pasted lists: "123, MC456; 789" -> three numbers. 1,234,567 stays one text, because it can not be told what is meant. */
+export const split = (s) => (/^\D*\d{1,3}(,\d{3})+$/.test(s.trim()) ? [s] : s.split(/[,;|\/\n\t]+/)).map((x) => x.trim()).filter(Boolean);
 const REQ = (c) => num(c.min_cov_amount) ?? 0;
 export function report(input, d, carriers, census, ins, today) {
     const c = census ?? {}; const active = carriers.filter((x) => x.op_auth_status === 'Active');

@@ -101,6 +101,28 @@ def foreign(s, lang):
     return sum(w in ENGLISH - mine for w in re.findall(r"[^\W\d_]+", s.lower()))
 
 
+# Words after which no sentence ends: a full stop there only comes from the cut between two pieces.
+OPEN = dict(es=set('el los las un una de del y e que en por para con al o su sus como pero'.split()), fr=set('le les des du de et que qui un une à au aux ou dans par leur leurs ses mais car se ne'.split()))
+
+
+def rejoin(a, b, lang):
+    """Takes the false full stop and capital away where piece b continues the sentence of piece a. Changes the words in place."""
+    if not a or not b or lang not in OPEN or not re.search(r'[^\W\d_]\.$', a[-1][2]): return
+    if a[-1][2][:-1].lower() not in OPEN[lang] and not b[0][2][:1].islower(): return
+    a[-1][2] = a[-1][2][:-1]
+    if b[0][2].lower().strip(',') in COMMON[lang] | OPEN[lang]: b[0][2] = b[0][2].lower()
+
+
+def seam(a, after, b):
+    """Two pieces meet: a word heard in both is kept once, and the first word of b gets the capital it had when the sentence was heard in one go."""
+    same = lambda x, y: abs(x[0] - y[0]) < 0.5 and re.sub(r'\W', '', x[2]).lower() == re.sub(r'\W', '', y[2]).lower() != ''
+    if not b: return
+    if a and same(a[-1], b[0]): seen = a.pop()
+    elif after and same(after[0], b[0]): seen = after[0]
+    else: return
+    if seen[2][:1].isalpha() and b[0][2][:1].isalpha(): b[0][2] = seen[2][0] + b[0][2][1:]
+
+
 def spread(s, a, b):
     """Words without times -> words spread over the time a..b by their length."""
     w = s.split(); total = sum(len(x) + 1 for x in w) or 1; out = []; at = a

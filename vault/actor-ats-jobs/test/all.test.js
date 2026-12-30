@@ -1,7 +1,8 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { inPlace, matches, matchesText, rank, titleHas, words } from '../src/match.js';
-import { READ, parseCompany, salaryIn, text } from '../src/sources.js';
-const F = { titles: [], exclude: [], locations: [], remoteOnly: false, since: null };
+import { arrangementOf, enrich, kindOf, kindsIn, levelOf, yearsIn } from '../src/facts.js';
+import { READ, ownSite, parseCompany, siteName, salaryIn, text } from '../src/sources.js';
+const F = { titles: [], exclude: [], locations: [], since: null };
 test('titles', () => {
     assert.ok(titleHas('Senior Account Executive, Mid-Market', 'account executive')); assert.ok(titleHas('Software Engineers', 'engineer'));
     assert.ok(!titleHas('Engineering Manager', 'engineer')); assert.ok(titleHas('C++ Developer', 'c++')); assert.ok(!titleHas('C Developer', 'c++')); assert.ok(!titleHas('x', '  '));
@@ -19,8 +20,8 @@ test('a city alone proves its country only when no other region is named', () =>
         ['München', 'Munich', true], ['Vienna, Austria', 'Wien', true], ['Paris, TX', 'france', false], ['Wien', 'Austria', true], ['Den Haag', 'Netherlands', true], ['Essential Office', 'germany', false]]) assert.equal(inPlace(l, w), r, `${l} / ${w}`);
 });
 test('filters', () => {
-    const j = { title: 'Senior Engineer', location: 'Paris, France', remote: false, postedAt: '2026-12-20' };
-    assert.ok(matches(j, F)); assert.ok(!matches(j, { ...F, exclude: ['senior'] })); assert.ok(!matches(j, { ...F, remoteOnly: true })); assert.ok(!matches(j, { ...F, since: '2026-12-21' })); assert.ok(matches(j, { ...F, since: '2026-12-20', locations: ['Spain', 'France'] }));
+    const j = { title: 'Senior Engineer', location: 'Paris, France', workplaceType: 'Hybrid', remote: false, postedAt: '2026-12-20' };
+    assert.ok(matches(j, F)); assert.ok(!matches(j, { ...F, exclude: ['senior'] })); assert.ok(!matches(j, { ...F, workplace: ['Remote'], })); assert.ok(!matches(j, { ...F, since: '2026-12-21' })); assert.ok(matches(j, { ...F, since: '2026-12-20', locations: ['Spain', 'France'] }));
     assert.ok(!matches({ ...j, postedAt: null }, { ...F, since: '2026-01-01' })); assert.ok(!matches({ ...j, location: null }, { ...F, locations: ['France'] }));
 });
 test('remote as a location', () => { const f = { ...F, locations: ['Remote'] }; assert.ok(matches({ title: 'A', location: 'Boston', remote: true }, f)); assert.ok(!matches({ title: 'A', location: 'Boston', remote: false }, f)); });
@@ -84,4 +85,31 @@ test('teamtailor and bamboohr', async () => {
 test('newest jobs and different titles of a company go first', async () => {
     const { bestFirst } = await import('../src/match.js'); const j = (id, title, postedAt) => ({ id, title, postedAt });
     assert.deepEqual(bestFirst([j(1, 'Nurse', '2023-01-01'), j(2, 'Nurse', '2026-01-01'), j(3, 'Cook', '2024-01-01'), j(4, 'Driver', null)]).map((x) => x.id), [2, 3, 4, 1]);
+});
+test('websites with any ending, and career sites on the company\'s own address', async () => {
+    const k = [{ ats: 'recruitee', slug: 'idealo', name: 'idealo internet GmbH' }];
+    for (const t of ['idealo.de', 'https://www.idealo.de/karriere', 'jobs.idealo.com', 'idealo.co.uk']) assert.equal(parseCompany(t, k)[0]?.slug, 'idealo', t);
+    for (const t of ['notidealo.de', 'idealo.other.com', 'https://jobs.lever.co', 'Acme, Inc.']) assert.equal(parseCompany(t, k).length, 0, t);
+    assert.equal(siteName('jobs.acme.co.uk'), 'acme'); const ask = (o) => async (u) => o[u] ?? null;
+    assert.deepEqual(await ownSite('https://jobs.a.com/o/x', ask({ 'https://jobs.a.com/api/offers/': '{"offers":[]}' })), { ats: 'recruitee', slug: 'jobs.a.com' });
+    const tt = { 'https://jobs.a.com/jobs.rss?per_page=1': '<rss xmlns:tt="https://teamtailor.com/locations">' };
+    assert.deepEqual(await ownSite('jobs.a.com', ask(tt)), { ats: 'teamtailor', slug: 'jobs.a.com' }); assert.ok((await ownSite('jobs.a.com', ask({ ...tt, 'https://jobs.a.com/robots.txt': 'search=no' }))).optedOut);
+    for (const t of ['a.com', 'www.a.com', 'openai', 'https://jobs.lever.co/a']) assert.equal(await ownSite(t, async () => { throw new Error('asked'); }), null, t);
+});
+test('level and years of experience', () => {
+    for (const [s, l] of [['Senior Account Executive', 'Senior'], ['Engineering Manager', 'Manager'], ['Account Manager', null], ['Senior Product Manager', 'Senior'], ['Vice President, Sales', 'Executive'], ['Head of Growth', 'Director'], ['Staff Software Engineer', 'Lead'], ['Staff Accountant', null], ['Praktikant (m/w/d)', 'Internship'], ['Software Engineer II', 'Mid'], ['Project Manager - CTO Support', null], ['Internal Auditor', null]]) assert.equal(levelOf(s), l, s);
+    assert.deepEqual([levelOf('Engineer', 1), levelOf('Engineer', 3), levelOf('Engineer', 5), levelOf('Junior Engineer', 5)], ['Entry', 'Mid', 'Senior', 'Entry']);
+    for (const [s, n] of [['- 5+ years of experience in sales', 5], ['We are looking for 5+ years of practical experience in Java', 5], ['- 4 to 7 years in procurement', 4], ['You have\n- 3+ years managing engineers', 3], ['Seven (7) years of IT experience', 7], ['Mindestens 2 Jahre Berufserfahrung', 2], ['Werkervaring: 3-6 jaar', 3],
+        ['We have over 20 years of experience', null], ['Our team has 15 years of experience', null], ['Must be at least 18 years of age', null], ['Seit 12 Jahren begeistert Kremer', null], ['a 4 year degree', null]]) assert.equal(yearsIn(s), n, s);
+});
+test('kind and place from the text', () => {
+    assert.deepEqual(kindsIn('Full-time or part-time'), ['Part-time', 'Full-time']); assert.deepEqual(kindsIn('freelance'), ['Contract']);
+    assert.equal(kindOf('Nurse', 'This full-time role'), 'Full-time'); assert.equal(kindOf('Nurse', 'full-time or part-time'), null); assert.equal(kindOf('Contract Manager', ''), null); assert.equal(kindOf('Engineer (Contract)', ''), 'Contract');
+    assert.equal(arrangementOf('This is a hybrid role based in Prague'), 'Hybrid'); assert.equal(arrangementOf('3 days a week in our office'), 'Hybrid'); assert.equal(arrangementOf('5 days a week in our office'), 'On-site'); assert.equal(arrangementOf('we may accommodate a remote or hybrid position'), null); assert.equal(arrangementOf('This role is remote.'), 'Remote'); assert.equal(arrangementOf('We build remote sensors'), null);
+});
+test('filters on what the text says', () => {
+    const j = { title: 'Account Executive', location: 'Delhi, India', workplaceType: null, employmentType: null }; const m = enrich(j, { description: 'This is a hybrid role. Full-time. 5+ years of experience in sales.' });
+    assert.deepEqual([m.workplaceType, m.employmentType, m.seniority, m.yearsOfExperience, m.remote], ['Hybrid', 'Full-time', 'Senior', 5, false]);
+    for (const [f, r] of [[{ workplace: ['Hybrid'] }, true], [{ workplace: ['Remote'] }, false], [{ kinds: ['Full-time'] }, true], [{ kinds: ['Contract'] }, false], [{ levels: ['Senior', 'Lead'] }, true], [{ levels: ['Entry'] }, false], [{ withSalary: true }, false]]) assert.equal(matches(j, { ...F, ...f }) && matchesText(j, m, f), r, JSON.stringify(f));
+    assert.ok(!matches(j, { ...F, notIn: ['India'] })); assert.ok(matches(j, { ...F, notIn: ['Germany'] })); assert.ok(!matches({ ...j, employmentType: 'Part-time' }, { ...F, kinds: ['Full-time'] }));
 });

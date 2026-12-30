@@ -55,8 +55,9 @@ export const BOARDS = {
         const r = await get(`https://api.ashbyhq.com/posting-api/job-board/${enc(s)}`);
         return r ? r.jobs.filter((j) => j.isListed !== false).map((j) => job(j.id, j.title, j.department ?? j.team, j.location, j.jobUrl, j.publishedAt)) : null;
     },
+    // slug = name on recruitee.com, or the company's own career site address (with a dot).
     recruitee: async (s, get) => {
-        const r = await get(`https://${s}.recruitee.com/api/offers/`);
+        const r = await get(`https://${s.includes('.') ? s : `${s}.recruitee.com`}/api/offers/`);
         return r?.offers ? r.offers.map((j) => job(j.id, j.title, j.department, j.location, j.careers_url, j.published_at ?? j.created_at)) : null;
     },
     workable: async (s, get) => {
@@ -113,10 +114,13 @@ const PATTERNS = [
     ['bamboohr', /(?<![\w-])([\w-]{1,63})\.bamboohr\.com/gi],
     ['pinpoint', /(?<![\w-])([\w-]{1,63})\.pinpointhq\.com/gi],
 ];
-/** Career site on the company's own address that runs on Teamtailor: the address itself is the board. */
-export const ownTeamtailor = (url, html) => (/teamtailor-cdn\.com/i.test(html) ? { ats: 'teamtailor', slug: new URL(url).hostname, eu: false } : null);
+/** Career site on the company's own address that runs on Teamtailor or Recruitee: the address itself is the board. */
+export const ownSite = (url, html) => {
+    const ats = /teamtailor-cdn\.com/i.test(html) ? 'teamtailor' : /careers\.recruiteecdn\.com/i.test(html) && /window\.recruitee\b/.test(html) ? 'recruitee' : null;
+    return ats ? { ats, slug: new URL(url).hostname, eu: false } : null;
+};
 const WORKDAY = /(?<![\w-])([\w-]{1,63})\.(wd\d+)\.myworkdayjobs\.com\/(?:wday\/cxs\/[\w-]+\/)?(?:[a-z]{2}-[a-z]{2}\/)?([\w-]+)|(wd\d+\.myworkdaysite\.com)\/(?:[a-z]{2}-[a-z]{2}\/)?recruiting\/([\w-]+)\/([\w-]+)/gi;
-const NOT_A_BOARD = new Set(['embed', 'api', 'www', 'js', 'v1', 'v0', 'static', 'assets', 'cdn', 'j', 'internal', 'favicon.ico', 'robots.txt', 'careers', 'jobs', 'support', 'docs', 'oneclick-ui', 'app', 'help', 'documentation', 'resources', 'images', 'partners', 'tt', 'career', 'integrations', 'developers', 'status']);
+const NOT_A_BOARD = new Set(['embed', 'api', 'www', 'js', 'v1', 'v0', 'static', 'assets', 'cdn', 'j', 'internal', 'favicon.ico', 'robots.txt', 'careers', 'jobs', 'support', 'docs', 'oneclick-ui', 'app', 'help', 'documentation', 'resources', 'images', 'partners', 'tt', 'career', 'integrations', 'developers', 'status', 'careers-analytics', 'landing', 'tagging-server', 'trends']);
 
 /** The job board linked most often in a text, or null. Boards for which prefer() is true go first. */
 export function findBoard(text, prefer = () => false) {
@@ -147,7 +151,7 @@ export function findBoard(text, prefer = () => false) {
 /** Public address of a board. */
 export const boardUrl = ({ ats, slug, eu }) => {
     if (ats === 'workday') { const [h, t, s] = slug.split('/'); return `https://${h}/${/myworkdaysite/i.test(h) ? `recruiting/${t}/` : ''}${s}`; }
-    if (ats === 'recruitee') return `https://${slug}.recruitee.com`;
+    if (ats === 'recruitee') return `https://${slug.includes('.') ? slug : `${slug}.recruitee.com`}`;
     const sub = { personio: 'jobs.personio.de', teamtailor: 'teamtailor.com', bamboohr: 'bamboohr.com', pinpoint: 'pinpointhq.com' }[ats];
     if (sub) return `https://${slug.includes('.') ? slug : `${slug}.${sub}`}${ats === 'bamboohr' ? '/careers' : ''}`;
     return `https://${{ greenhouse: 'boards.greenhouse.io', lever: eu ? 'jobs.eu.lever.co' : 'jobs.lever.co', ashby: 'jobs.ashbyhq.com', workable: 'apply.workable.com' }[ats]}/${enc(slug)}`;

@@ -20,6 +20,8 @@
                             "company",
                             "location",
                             "workplaceType",
+                            "seniority",
+                            "employmentType",
                             "salaryMin",
                             "salaryMax",
                             "salaryCurrency",
@@ -155,6 +157,20 @@
                             "null"
                         ],
                         "description": "Job board system: greenhouse, ashby, workable, personio, recruitee, teamtailor, bamboohr, pinpoint or lever."
+                    },
+                    "seniority": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Internship, Entry, Mid, Senior, Lead, Manager, Director or Executive, if the title or the years asked for say it."
+                    },
+                    "yearsOfExperience": {
+                        "type": [
+                            "number",
+                            "null"
+                        ],
+                        "description": "Fewest years of experience asked for, if the text says it."
                     },
                     "retrievedAt": {
                         "type": [

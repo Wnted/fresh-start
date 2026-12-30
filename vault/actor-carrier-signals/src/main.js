@@ -1,10 +1,12 @@
 import { Actor, log } from 'apify';
-import { T, AUTH_SIGNALS, ymd, addDays, dot, docket, chunk, renewalDays, currentPolicy, isCovered, stillTrue, passes, toLead } from './lib.js';
+import { T, AUTH_SIGNALS, states, ymd, addDays, dot, docket, chunk, renewalDays, currentPolicy, isCovered, stillTrue, passes, toLead } from './lib.js';
 
 await Actor.init();
 const i = (await Actor.getInput()) ?? {};
 const { signals = ['new_authority'], daysBack = 7, renewalFromDays = 30, renewalToDays = 45, maxResults = 100, onlyNew = false, appToken } = i;
-const f = { ...i, states: (i.states ?? []).map((s) => s.trim().toUpperCase()).filter(Boolean) };
+const st = states(i.states); const f = { ...i, states: st.ok };
+// Without this a typing error would give leads from every state, or none.
+if (st.bad.length) await Actor.exit(`Unknown state: ${st.bad.join(', ')}. Use two-letter codes, for example TX.`, { exitCode: 1 });
 if (renewalToDays < renewalFromDays) await Actor.exit('renewalToDays must be equal to or greater than renewalFromDays.', { exitCode: 1 });
 
 const now = new Date(); const today = ymd(now);
@@ -46,6 +48,13 @@ if (onlyNew) {
     seen = new Set((await seenStore.getValue('SEEN')) ?? []);
 }
 const done = new Set(); let count = 0; let limit = false;
+// Apify can move a run to another server: it then starts again with the same dataset. Rows already there were paid, so they are not sold twice.
+for (const r of (await (await Actor.openDataset()).getData({ fields: ['signal', 'usdotNumber', 'signalDate'] })).items) {
+    count++; done.add(`${r.signal}:${r.usdotNumber}`); seen.add(`${r.signal}:${r.usdotNumber}:${r.signalDate}`);
+}
+// Saved during the run too: a run that is aborted or times out has delivered leads that must not come again.
+const remember = async () => { if (seenStore) await seenStore.setValue('SEEN', [...seen].slice(-300000)); };
+Actor.on('persistState', remember); Actor.on('aborting', remember);
 
 async function run(signal) {
     const days = signal === 'insurance_renewal' ? renewalDays(now, renewalFromDays, renewalToDays) : null;
@@ -92,6 +101,6 @@ try {
     for (const s of [...new Set(signals)]) { if (limit || count >= maxResults) break; log.info(`Checking ${s}`); await run(s); }
 } catch (e) { error = e; }
 // Saved even after an error: these leads were delivered and must not be charged again next time.
-if (seenStore) await seenStore.setValue('SEEN', [...seen].slice(-300000));
+await remember();
 if (error) await Actor.fail(`${error.message}. ${count} leads were delivered before this.`);
 await Actor.exit(count || limit ? `${count} leads delivered.${limit ? ' Stopped at your maximum cost per run.' : ''}` : 'No carriers matched. Try more days, more states or fewer filters.');

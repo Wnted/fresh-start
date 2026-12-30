@@ -77,3 +77,10 @@ export function toLead(signal, ev, carrier, census, policy, renews, today) {
         source: `https://safer.fmcsa.dot.gov/query.asp?searchtype=ANY&query_type=queryCarrierSnapshot&query_param=USDOT&query_string=${dot(ev.usdot_number)}`,
     };
 }
+
+const STATES = { ALABAMA: 'AL', ALASKA: 'AK', ARIZONA: 'AZ', ARKANSAS: 'AR', CALIFORNIA: 'CA', COLORADO: 'CO', CONNECTICUT: 'CT', DELAWARE: 'DE', FLORIDA: 'FL', GEORGIA: 'GA', HAWAII: 'HI', IDAHO: 'ID', ILLINOIS: 'IL', INDIANA: 'IN', IOWA: 'IA', KANSAS: 'KS', KENTUCKY: 'KY', LOUISIANA: 'LA', MAINE: 'ME', MARYLAND: 'MD', MASSACHUSETTS: 'MA', MICHIGAN: 'MI', MINNESOTA: 'MN', MISSISSIPPI: 'MS', MISSOURI: 'MO', MONTANA: 'MT', NEBRASKA: 'NE', NEVADA: 'NV', 'NEW HAMPSHIRE': 'NH', 'NEW JERSEY': 'NJ', 'NEW MEXICO': 'NM', 'NEW YORK': 'NY', 'NORTH CAROLINA': 'NC', 'NORTH DAKOTA': 'ND', OHIO: 'OH', OKLAHOMA: 'OK', OREGON: 'OR', PENNSYLVANIA: 'PA', 'RHODE ISLAND': 'RI', 'SOUTH CAROLINA': 'SC', 'SOUTH DAKOTA': 'SD', TENNESSEE: 'TN', TEXAS: 'TX', UTAH: 'UT', VERMONT: 'VT', VIRGINIA: 'VA', WASHINGTON: 'WA', 'WEST VIRGINIA': 'WV', WISCONSIN: 'WI', WYOMING: 'WY', 'DISTRICT OF COLUMBIA': 'DC', 'PUERTO RICO': 'PR' };
+/** "Texas", "tx, CA" -> ['TX', 'CA']. Unknown texts are given back apart, so the run can say so. */
+export function states(list) {
+    const all = [...new Set((list ?? []).flatMap((s) => String(s ?? '').toUpperCase().split(/[,;\n]+/)).map((s) => s.trim().replace(/\s+/g, ' ')).filter(Boolean).flatMap((s) => (/^[A-Z]{2}( [A-Z]{2})+$/.test(s) ? s.split(' ') : [STATES[s] ?? s])))];
+    return { ok: all.filter((s) => /^[A-Z]{2}$/.test(s)), bad: all.filter((s) => !/^[A-Z]{2}$/.test(s)) };
+}

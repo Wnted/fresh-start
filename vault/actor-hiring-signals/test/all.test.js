@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { BOARDS, boardUrl, careerLinks, findBoard, ownTeamtailor, workdayDate } from '../src/boards.js';
-import { fits, namedBoard, ownBoard, parseInput, resolve } from '../src/resolve.js';
+import { BOARDS, boardUrl, careerLinks, findBoard, ownSite, workdayDate } from '../src/boards.js';
+import { fits, namedBoard, ownBoard, parseInput, resolve, split } from '../src/resolve.js';
 import { analyse, isLeader, team } from '../src/signals.js';
 const from = (o) => async (u) => o[u] ?? null;
 test('finds boards in links and pages', () => {
@@ -49,7 +49,7 @@ test('resolve: careers page, foreign board, own Teamtailor site', async () => {
     const cdn = '<img src="https://images.teamtailor-cdn.com/x">';
     assert.deepEqual((await r('acme.com', { 'https://acme.com/': 'hi', 'https://career.acme.com': cdn })).board, { ats: 'teamtailor', slug: 'career.acme.com', eu: false });
     assert.equal((await r('acme.com', { 'https://acme.com/': '<a href="https://jobs.partner.com/">Jobs</a>', 'https://jobs.partner.com/': cdn })).board, null);
-    assert.equal(ownTeamtailor('https://a.com', 'x'), null); assert.equal((await r('acme.com', {})).reached, false);
+    assert.equal(ownSite('https://a.com', 'x'), null); assert.equal((await r('acme.com', {})).reached, false);
 });
 test('a guessed Greenhouse board needs proof', async () => {
     const u = 'https://boards-api.greenhouse.io/v1/boards/acme/jobs'; const g = (url, company_name) => from({ [u]: { jobs: [{ absolute_url: url, company_name }] } });
@@ -89,3 +89,26 @@ test('named boards of other systems, and boards without proof', async () => {
     assert.equal((await namedBoard('acme.de', tt('User-agent: *'))).ats, 'teamtailor'); assert.equal(await namedBoard('acme.de', tt('Content-Signal: search=no')), null);
 });
 test('long texts without spaces are quick', () => { const t = Date.now(); findBoard('a'.repeat(2e6)); findBoard('https://x.com/' + 'Ab-9'.repeat(3e5)); assert.ok(Date.now() - t < 1500, `${Date.now() - t} ms`); });
+test('pasted lists and email addresses', () => {
+    assert.deepEqual(split('stripe.com, openai.com;a.io\nb.de'), ['stripe.com', 'openai.com', 'a.io', 'b.de']); assert.deepEqual(split('https://a.com/x,y, b.com'), ['https://a.com/x,y', 'b.com']);
+    assert.deepEqual(split('Acme, Inc.'), ['Acme, Inc.']); assert.deepEqual(split(' '), []); assert.equal(parseInput('jobs@acme.com').url, 'https://acme.com/');
+});
+test('an investor linking other companies\' boards does not get a board of the same name', async () => {
+    const page = (html) => async (u) => (u === 'https://cherry.vc/' ? { url: u, html } : null);
+    const get = from({ 'https://boards-api.greenhouse.io/v1/boards/cherry/jobs': { jobs: [{ id: 1, absolute_url: 'https://boards.greenhouse.io/cherry/1' }] } });
+    const r = await resolve(parseInput('cherry.vc'), page('https://boards.greenhouse.io/xometry/jobs/1'), get); assert.equal(r.board, null); assert.equal(r.other.slug, 'xometry');
+    assert.equal((await resolve(parseInput('cherry.vc'), page('fetch("https://api.greenhouse.io/")'), get)).board.slug, 'cherry');
+});
+test('three-letter names must start the other name', () => {
+    const f = (slug, host) => fits({ ats: 'lever', slug }, [host]);
+    for (const [s, h] of [['canada', 'ada.com'], ['ada', 'canada.com'], ['ab', 'abc.com']]) assert.ok(!f(s, h), `${s} ${h}`);
+    for (const [s, h] of [['adahealth', 'ada.com'], ['abc', 'getabc.com'], ['the-abc', 'abc.com'], ['gomotive', 'motive.com'], ['ro', 'ro.co']]) assert.ok(f(s, h), `${s} ${h}`);
+});
+test('Recruitee on the company\'s own address, also with another ending', async () => {
+    const cdn = '<img src="https://careers.recruiteecdn.com/x.png"><script>window.recruitee = {}</script><script src="https://careers-analytics.recruitee.com/a.js">'; const none = async () => null;
+    const r = (h, url) => resolve(parseInput(h), async (u) => (u === `https://jobs.${h}` ? { url, html: cdn } : null), none);
+    const b = (await r('acme.de', 'https://jobs.acme.com/')).board; assert.deepEqual(b, { ats: 'recruitee', slug: 'jobs.acme.com', eu: false }); assert.equal(boardUrl(b), 'https://jobs.acme.com');
+    assert.equal((await r('acme.de', 'https://jobs.other.com/')).board, null); assert.equal((await r('abc.de', 'https://jobs.abc.com/')).board, null);
+    assert.equal(ownSite('https://www.acme.com', '<img src="https://careers.recruiteecdn.com/x.png">'), null);
+    const j = await BOARDS.recruitee('jobs.acme.com', from({ 'https://jobs.acme.com/api/offers/': { offers: [{ id: 1, title: 'Cook', careers_url: 'https://jobs.acme.com/o/cook' }] } })); assert.equal(j[0].title, 'Cook');
+});

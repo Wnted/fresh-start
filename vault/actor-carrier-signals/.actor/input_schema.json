@@ -3,7 +3,7 @@
 "daysBack":{"title":"Days back","type":"integer","description":"How far back to look for the first three signals.","default":7,"minimum":1,"maximum":180},
 "renewalFromDays":{"title":"Renewal window: from (days ahead)","type":"integer","description":"Only for the renewal signal.","default":30,"minimum":0,"maximum":120},
 "renewalToDays":{"title":"Renewal window: to (days ahead)","type":"integer","description":"Only for the renewal signal.","default":45,"minimum":0,"maximum":120},
-"states":{"title":"States","type":"array","description":"Two-letter codes, for example TX. Empty means all.","editor":"stringList","items":{"type":"string"}},
+"states":{"title":"States","type":"array","description":"Two-letter codes or names, for example TX or Texas. Empty means all.","editor":"stringList","items":{"type":"string"}},
 "authorityTypes":{"title":"Authority types","type":"array","description":"Empty means all.","editor":"select","uniqueItems":true,"items":{"type":"string","enum":["motor carrier of property","household goods","passengers","broker","freight forwarder"],"enumTitles":["Property carrier","Household goods","Passengers","Broker","Freight forwarder"]}},
 "minPowerUnits":{"title":"Minimum power units","type":"integer","description":"Smallest fleet to include.","minimum":0},
 "maxPowerUnits":{"title":"Maximum power units","type":"integer","description":"Largest fleet to include.","minimum":0},

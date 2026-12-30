@@ -41,6 +41,8 @@ async def main():
         memory = await Actor.open_key_value_store(name='transcripts-seen') if only_new else None
         # Finished work of this run, so a run that Apify moves to another server does not do or charge it twice.
         done = set(await Actor.get_value('DONE') or []); jobs = []; bad = 0
+        # The episodes chosen at the first start: choosing again after a move would add newer or older ones beyond maxEpisodes.
+        plan = await Actor.get_value('PLAN') or {}
 
         async def error(row, msg):
             nonlocal bad
@@ -54,6 +56,8 @@ async def main():
             except Exception as e: await error({'input': s}, why(e)); continue
             k = 'show-' + key(s); seen = await memory.get_value(k) if memory else None
             todo, old = feeds.pick(eps, seen, lines(inp.get('episodeWords')), max(1, int(inp.get('maxEpisodes') or 1)))
+            if k in plan: todo = [e for e in eps if e['id'] in plan[k]]
+            else: plan[k] = [e['id'] for e in todo]; await Actor.set_value('PLAN', plan)
             await remember(k, old)
             if not eps: await error({'input': s, 'podcast': name}, 'This feed has no episodes with audio')
             jobs += [dict(k=k, id=e['id'], hint=feed_lang, row=dict(input=s, podcast=name, title=e['title'], publishedAt=e['publishedAt'], episodeUrl=e['episodeUrl'], audioUrl=e['audioUrl'])) for e in todo]
@@ -89,9 +93,10 @@ async def main():
             row = {**j['row'], 'language': spoken, 'text': body, 'wordCount': len(words), 'speakerCount': len({w[3] for w in words}) if tell else None, 'durationSeconds': round(full or secs), 'transcribedSeconds': round(secs), 'complete': not cut,
                    **({'segments': cs} if 'segments' in formats else {}), **({'srt': text.srt(cs)} if 'srt' in formats else {}), **({'vtt': text.vtt(cs)} if 'vtt' in formats else {}),
                    'transcribedAt': datetime.now(timezone.utc).isoformat(timespec='seconds')}
-            await Actor.push_data(row); await Actor.charge(EVENT, count=count)
+            # Marked as done before charging: if the run stops right here, the buyer is never charged twice.
+            await Actor.push_data(row); done.add(tag); await Actor.set_value('DONE', list(done)); await Actor.charge(EVENT, count=count)
             if tell: await Actor.charge(SPEAKERS, count=count)
-            done.add(tag); await Actor.set_value('DONE', list(done)); await remember(j['k'], [j['id']]); n += 1; minutes += count
+            await remember(j['k'], [j['id']]); n += 1; minutes += count
         await Actor.set_status_message(f"{n} transcripts, {minutes} minutes of audio{f', {bad} problems' if bad else ''}{'. Stopped at your maximum cost per run' if limit else ''}.", is_terminal=True)
 
 

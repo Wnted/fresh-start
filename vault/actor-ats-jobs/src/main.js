@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { unpack } from './index-file.js';
 import { Actor, log } from 'apify';
-import { matches, matchesText, plain, rank, bestFirst } from './match.js';
+import { matches, matchesText, places, plain, rank, bestFirst } from './match.js';
 import { KINDS, LEVELS, enrich } from './facts.js';
 import { READ, UNDATED, boardOfSite, mentions, ownSite, parseCompany, searchSite, siteOf } from './sources.js';
 import { label, noHost, shorter, withWww } from './basic.js';
@@ -15,9 +15,9 @@ const words = (x) => list((x ?? []).flatMap((s) => String(s).split(/[,;\n]/))); 
 // "full time" and "Full-time" are the same choice; an unknown one stops the run instead of finding nothing.
 const choice = (x, all) => list(x).map((s) => { const k = (y) => plain(y).replace(/[^a-z]/g, ''); const c = all.find((a) => k(a) === k(s)); if (!c) wrong.push(`"${s}" is not one of: ${all.join(', ')}`); return c; }).filter(Boolean);
 const wrong = [];
-const { maxResults = 100, maxCompanies = 500, postedWithinDays = 0, onlyNew = false, includeDescription = true } = input;
+const { maxResults = 100, maxCompanies = 500, postedWithinDays = 0, onlyNew = false, includeDescription = true, oncePerTitle = false } = input;
 const f = {
-    titles: words(input.jobTitles), exclude: words(input.excludeTitles), departments: words(input.departments), locations: list(input.locations), notIn: list(input.excludeLocations), workplace: choice(input.workplaceTypes, ['Remote', 'Hybrid', 'On-site']), kinds: choice(input.employmentTypes, KINDS), levels: choice(input.experienceLevels, LEVELS), withSalary: input.onlyWithSalary ?? false, keywords: words(input.keywords), minSalary: input.minSalary ?? 0,
+    titles: words(input.jobTitles), exclude: words(input.excludeTitles), departments: words(input.departments), locations: list(input.locations).flatMap(places), notIn: list(input.excludeLocations).flatMap(places), workplace: choice(input.workplaceTypes, ['Remote', 'Hybrid', 'On-site']), kinds: choice(input.employmentTypes, KINDS), levels: choice(input.experienceLevels, LEVELS), withSalary: input.onlyWithSalary ?? false, keywords: words(input.keywords), minSalary: input.minSalary ?? 0,
     since: postedWithinDays > 0 ? new Date(Date.now() - postedWithinDays * 864e5).toISOString().slice(0, 10) : null,
 };
 const systems = choice(input.jobBoards, Object.keys(READ).filter((a) => a !== 'careersite'));
@@ -120,7 +120,7 @@ if (companies.length) {
 
 // Memory for "only new": one list of delivered job ids per search.
 const store = onlyNew ? await Actor.openKeyValueStore('career-site-jobs-seen') : null;
-const key = createHash('sha256').update(JSON.stringify([f.titles, f.exclude, f.locations, f.notIn, f.workplace, f.kinds, f.levels, f.withSalary, companies, f.keywords, f.minSalary, f.departments].map((x) => (Array.isArray(x) ? x.map(plain).sort() : x)))).digest('hex').slice(0, 40);
+const key = createHash('sha256').update(JSON.stringify([f.titles, f.exclude, f.locations, f.notIn, f.workplace, f.kinds, f.levels, f.withSalary, companies, f.keywords, f.minSalary, f.departments, ...(oncePerTitle ? [true] : [])].map((x) => (Array.isArray(x) ? x.map(plain).sort() : x)))).digest('hex').slice(0, 40);
 const seen = new Set(store ? (await store.getValue(key)) ?? [] : []);
 const dup = new Set();
 const needText = f.keywords.length || f.minSalary || f.workplace.length || f.kinds.length || f.levels.length || f.withSalary;
@@ -150,7 +150,7 @@ async function charge(force) {
 // The address of a job page usually holds its title: on a large career site the fitting ones are read first.
 const inTitle = (u) => { let t = new URL(u).pathname; try { t = decodeURIComponent(t); } catch { /* keep */ } return matches({ title: t.replace(/[^\p{L}\d]+/gu, ' ') }, { titles: f.titles, exclude: [], departments: [], locations: [], notIn: [], workplace: [], kinds: [], levels: [] }); };
 // Twice what can be delivered is enough to choose the newest from; reading on would only cost time.
-const enough = () => { let n = 0; const want = 2 * Math.min(maxResults - found, maxPerCompany || Infinity) + 10; return (j) => { if (!seen.has(j.id) && matches(j, f) && (!needText || matchesText(j, enrich(j, j.more()), f))) n++; return n >= want; }; };
+const enough = () => { let n = 0; const t = new Set(); const want = 2 * Math.min(maxResults - found, maxPerCompany || Infinity) + 10; return (j) => { if (!seen.has(j.id) && matches(j, f) && (!needText || matchesText(j, enrich(j, j.more()), f)) && !(oncePerTitle && t.has(plain(j.title)))) { n++; t.add(plain(j.title)); } return n >= want; }; };
 async function one(b) {
     let jobs; const site = bySite.get(idOf(b));
     const see = async (u, asText) => { const r = await get(u, lane(b), asText); site?.m?.see(r); return r; };
@@ -167,10 +167,14 @@ async function one(b) {
     read++; unpaid++;
     if (!jobs) { if (companies.length) await free({ company: b.name ?? b.slug, error: 'This job board does not exist (any more).' }); return; }
     if (jobs.note) await free({ company: b.slug, error: `${jobs.note}.` });
-    if (gave.size && jobs.some((x) => gave.has(x.id))) return; // a board is delivered in one push
-    const hits = [];
-    for (const j of bestFirst(jobs.filter((x) => x.title && !seen.has(x.id) && !dup.has(x.id) && matches(x, f)))) {
-        if (dup.has(j.id)) continue;
+    if (gave.size && jobs.some((x) => gave.has(x.id))) { // a board is delivered in one push
+        // The other cities of titles sold before the restart must not come as new next time.
+        if (oncePerTitle) { const sold = new Set(jobs.filter((x) => gave.has(x.id)).map((x) => plain(x.title))); for (const x of jobs) if (x.title && sold.has(plain(x.title)) && matches(x, f)) seen.add(x.id); }
+        return;
+    }
+    const hits = []; const fits = jobs.filter((x) => x.title && !seen.has(x.id) && !dup.has(x.id) && matches(x, f)); const titles = new Set();
+    for (const j of bestFirst(fits)) {
+        if (dup.has(j.id) || (oncePerTitle && titles.has(plain(j.title)))) continue;
         if (j.late || needText) {
             if (stop) return;
             let m; try { m = enrich(j, await j.more()); } catch (e) { log.debug(`${j.id}: ${e.message}`); continue; } // unread jobs are not sold
@@ -179,13 +183,15 @@ async function one(b) {
             j.more = () => m; j.done = true; if (j.late) j.company = b.name ?? j.company;
         }
         if (b.name && ['ashby', 'lever', 'pinpoint', 'gem'].includes(b.ats)) j.company = b.name; // their APIs give no name
-        dup.add(j.id); hits.push(j);
+        dup.add(j.id); hits.push(j); titles.add(plain(j.title));
         if (hits.length >= maxResults - found || (maxPerCompany && hits.length >= maxPerCompany)) break;
     }
     if (stop) return;
     if ((input.onlySureMatches || site?.empty) && site?.m && !site.m.found && hits.length) { for (const j of hits) dup.delete(j.id); await free(site.empty ? { company: site.host, error: `The job board this website links to (${site.empty}) has no open jobs now. Left out: ${b.ats}/${b.slug}, which only has the same name.` } : { company: b.name ?? b.slug, error: `Left out: this job board (${b.ats}/${b.slug}) only has the same name as the website you entered. If it is the right one, enter the link of the job board.` }); return; }
     const take = hits.slice(0, Math.max(0, maxResults - found));
     if (!take.length) return;
+    // The same title in other cities: one paid row that names the other places.
+    const copies = new Map(); if (oncePerTitle) for (const j of take) { const l = fits.filter((x) => x.id !== j.id && plain(x.title) === plain(j.title)); copies.set(j.id, l.map((x) => x.id)); j.otherLocations = [...new Set(l.map((x) => x.location).filter((x) => x && x !== j.location))]; }
     found += take.length; // reserve before waiting, other readers run at the same time
     if (found >= maxResults) stop = true;
     const now = new Date().toISOString();
@@ -193,7 +199,7 @@ async function one(b) {
     // Without a price (first test run, own use) nothing is charged but every row is delivered.
     const n = limit || Actor.getChargingManager().getPricingInfo().isPayPerEvent ? Math.min(take.length, res?.chargedCount ?? take.length) : take.length;
     found -= take.length - n;
-    for (const j of take.slice(0, n)) seen.add(j.id);
+    for (const j of take.slice(0, n)) for (const i of [j.id, ...(copies.get(j.id) ?? [])]) seen.add(i);
     if (res?.eventChargeLimitReached) limit = stop = true;
 }
 const total = boards.length; let error;

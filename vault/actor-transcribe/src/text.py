@@ -19,6 +19,37 @@ def to_words(tokens, times, offset, end):
     return out
 
 
+def rules(lines):
+    """['cloud flare = Cloudflare'] -> {('cloud', 'flare'): 'Cloudflare'}. A line without = sets only the capitals ('iPhone')."""
+    out = {}
+    for s in lines or []:
+        a, eq, b = str(s).partition('='); b = ' '.join((b if eq else a).split()); k = tuple(bare(x)[1].lower() for x in a.split())
+        if not b or not k or not all(k): raise ValueError(f'"{s}" is not a spelling. Write it as: heard words = right words')
+        out[k] = b
+    return out
+
+
+def bare(w): return re.fullmatch(r"([^\w]*)(.*?)([^\w+#]*)", w, re.S).groups()
+
+
+def correct(words, rule):
+    """Writes names the way the user spells them; signs around them, 's, times and speakers stay. Longest rule first, and never across a full stop or comma."""
+    if not rule: return words
+    out, i, longest = [], 0, max(map(len, rule)); parts = [bare(w[2]) for w in words]
+    while i < len(words):
+        for n in range(min(longest, len(words) - i), 0, -1):
+            p = parts[i:i + n]; k = tuple(x[1].lower() for x in p); own = ''
+            if any(x[2] for x in p[:-1]) or any(x[0] for x in p[1:]) or any(w[3:] != words[i][3:] for w in words[i:i + n]): continue
+            if k not in rule and (m := re.fullmatch(r"(.+)(['\u2019]s)", p[-1][1], re.S | re.I)): k = (*k[:-1], m[1].lower()); own = m[2]
+            if k in rule:
+                out += [[*w, *words[i][3:]] for w in spread(p[0][0] + rule[k] + own + p[-1][2], words[i][0], words[i + n - 1][1])]; i += n; break
+        else: out.append(words[i]); i += 1
+    return out
+
+
+def timed(words): return [dict(start=round(w[0], 2), end=round(w[1], 2), word=w[2], **({'speaker': w[3]} if len(w) > 3 else {})) for w in words]
+
+
 def cues(words, max_chars=84, max_secs=6.5, gap=1.2):
     out, cur = [], []
     def flush():

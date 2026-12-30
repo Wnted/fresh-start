@@ -43,6 +43,8 @@ const OTHERS = Object.keys(COUNTRIES).filter((k) => k !== 'us' && k !== 'georgia
 const abroad = (p) => has(named(p), OTHERS);
 /** Text for country names: New Mexico is not Mexico, Northern Ireland is not Ireland. */
 const named = (loc) => plain(loc).replace(/\bnew mexico\b/g, 'nm').replace(/\bnorthern ireland\b/g, 'united kingdom');
+/** "Poland, OH" and "Peru, IL" are towns in the US; "Germany, DE" is the country. */
+const TOWN = /(?<=^|[;|/•]\s*)([a-z ]+), ([a-z]{2})(?![a-z])/g;
 const STATES = 'al alabama ak alaska az arizona ar arkansas ca california co colorado ct connecticut de delaware fl florida ga georgia hi hawaii id idaho il illinois in indiana ia iowa ks kansas ky kentucky la louisiana me maine md maryland ma massachusetts mi michigan mn minnesota ms mississippi mo missouri mt montana ne nebraska nv nevada nh new-hampshire nj new-jersey nm new-mexico ny new-york nc north-carolina nd north-dakota oh ohio ok oklahoma or oregon pa pennsylvania ri rhode-island sc south-carolina sd south-dakota tn tennessee tx texas ut utah vt vermont va virginia wa washington wv west-virginia wi wisconsin wy wyoming dc district-of-columbia'.split(' ').map((x) => x.replace(/-/g, ' '));
 const STATE_NAMES = STATES.filter((s, i) => i % 2 && s !== 'georgia');
 const CODES = new Set(STATES.filter((_, i) => i % 2 === 0));
@@ -55,6 +57,31 @@ const has = (text, phrases) => {
     if (!r) RX.set(phrases, r = new RegExp(`(^|[^a-z0-9])(?:${[phrases].flat().map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![a-z0-9])`));
     return r.test(text);
 };
+
+// Regions a buyer can type instead of every country.
+const REGIONS = {
+    eu: 'AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK', dach: 'DE AT CH', benelux: 'BE NL LU', nordics: 'SE NO DK FI IS', baltics: 'EE LV LT', 'north america': 'US CA MX',
+    'latin america': 'MX AR BO BR CL CO CR EC GT HN JM NI PA PE PY SV UY VE', 'middle east': 'AE BH IL JO KW LB OM QA SA TR', africa: 'AO CM DZ EG ET GH KE MA NG SN TN TZ UG ZA ZM ZW',
+    asia: 'BD CN HK ID IN JP KH KR KZ LK MM MY NP PH PK SG TH TW UZ VN',
+};
+REGIONS.europe = `${REGIONS.eu} GB CH NO IS UA RS BA AL MK ME MD BY`; REGIONS.apac = `${REGIONS.asia} AU NZ`; REGIONS.emea = `${REGIONS.europe} ${REGIONS['middle east']} ${REGIONS.africa}`;
+const ALIAS = { 'european union': 'eu', scandinavia: 'nordics', 'nordic countries': 'nordics', latam: 'latin america', 'asia pacific': 'apac', 'asia-pacific': 'apac', mena: 'middle east' };
+/** "Europe" -> Europe and all its countries; any other place stays as it is. A job that only says "Remote, Europe" or "EMEA" fits too. */
+export function places(p) {
+    const w = plain(p).trim().replace(/^the /, ''); const r = ALIAS[w] ?? w; if (!Object.hasOwn(REGIONS, r)) return [p];
+    const own = { europe: ['emea', 'european union', 'eu'], eu: ['european union', 'europe'], 'latin america': ['latam'], apac: ['asia pacific', 'asia'], nordics: ['scandinavia'] }[r] ?? [];
+    return [...new Set([p, r, ...own, ...REGIONS[r].split(' ').map((c) => COUNTRIES[CODE[c.toLowerCase()]][0])])];
+}
+/** Greenhouse and Gem boards are often called "Careers at KKR" or "Rubrik Job Board": the company is KKR, Rubrik. "Ace Careers" can be a real name, so there the board's address has to agree. */
+export function cleanName(name, slug = '') {
+    const n = String(name ?? '').trim(); const key = (x) => plain(x).replace(/[^a-z0-9]/g, '');
+    const m = /^(?:welcome to )?(?:careers?|jobs?|employment opportunities|job board)\s*(?:\bat\b|@|\bfor\b|\|)\s*(.{2,})$/i.exec(n); if (m) return m[1].replace(/^the /i, '').trim();
+    const bare = (x) => x.replace(/[\s–-]+(?:early|university|corporate|hot|extra|experienced|public)$/i, '').trim(); // "Graphcore Early Careers"
+    const b = /^(.{2,}?)[\s|:–-]*(?:\b(?:global |external )?job board|\bcareer(?:s|'s)? (?:page|site)|\bexternal website|\(external\)|[-–|]\s*(?:external|all jobs|careers|job postings?))$/i.exec(n); if (b) return bare(b[1]);
+    const c = /^(.{2,}?)\s+(?:careers|jobs|career opportunities)$/i.exec(n); return c && key(c[1]).length > 2 && key(slug).startsWith(key(bare(c[1]))) ? bare(c[1]) : n;
+}
+/** Boards for the company's own staff or invited people: not open to everybody, so not searched. */
+export const notPublic = (name) => /\binternal\b(?! medicine)|\bprivate (job|board)|\binvitation only\b|\bnot advertised\b|\bhidden \(/i.test(name ?? '');
 
 /** Is a job in the US? Looks for the country, a full state name or ", CA" at the end of a part. */
 export function inUS(loc) {
@@ -73,7 +100,7 @@ export function inPlace(loc, want) {
     if (CODE[w] && !CODES.has(w)) w = COUNTRIES[CODE[w]][0];
     if (!w) return true;
     if (COUNTRIES.us.includes(w)) return inUS(loc);
-    for (const [k, v] of Object.entries(COUNTRIES)) if (w !== 'georgia' && v.includes(w)) return has(named(loc), v) || (k === 'canada' && CA_PROVINCE.test(loc)) || (!!CITIES[k] && cityIn(loc, k));
+    for (const [k, v] of Object.entries(COUNTRIES)) if (w !== 'georgia' && v.includes(w)) return has(named(loc).replace(TOWN, (x, c, st) => (CODES.has(st) && CODE[st] !== k ? '' : x)), v) || (k === 'canada' && CA_PROVINCE.test(loc)) || (!!CITIES[k] && cityIn(loc, k));
     const same = SAME.find((a) => a.includes(w));
     if (same) return has(l, same);
     const i = STATES.indexOf(w);
@@ -122,11 +149,12 @@ export function rank(index, ats, f) {
     // A country also counts when a board only shows its cities.
     const L = f.locations.flatMap((p) => { const q = plain(p).trim(); const k = (!CODES.has(q) && CODE[q]) || Object.keys(COUNTRIES).find((c) => COUNTRIES[c].includes(q)); return [words(p).map((w) => id.get(w)), ...[...(COUNTRIES[k] ?? []), ...(CITIES[k] ?? [])].filter((c) => !c.includes(' ')).map((c) => [id.get(c)])]; });
     const share = (phrases, set) => Math.max(0, ...phrases.map((p) => (p.length ? p.filter((w) => [w].flat().some((x) => set.has(x))).length / p.length : 0)));
-    return index.boards.map(([slug, name, n, , t, l]) => {
+    const dressed = ats === 'greenhouse' || ats === 'gem';
+    return index.boards.filter((b) => !dressed || !notPublic(b[1])).map(([slug, name, n, , t, l]) => {
         const ts = T.length ? share(T, new Set(t)) : 1;
         // "eu:acme": the board is on Lever's European host.
         const eu = slug.startsWith('eu:');
-        return { ats, slug: eu ? slug.slice(3) : slug, ...(eu ? { eu } : {}), name, n, score: (ts === 1 ? 4 : ts) + (L.length ? share(L, new Set(l)) : 0) + Math.min(n, 500) / 1000 };
+        return { ats, slug: eu ? slug.slice(3) : slug, ...(eu ? { eu } : {}), name: dressed && name ? cleanName(name, slug) : name, n, score: (ts === 1 ? 4 : ts) + (L.length ? share(L, new Set(l)) : 0) + Math.min(n, 500) / 1000 };
     }).sort((a, b) => b.score - a.score);
 }
 

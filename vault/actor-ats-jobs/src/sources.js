@@ -1,4 +1,5 @@
 // Public job board feeds of Greenhouse, Ashby, Lever, Recruitee, Workable, Personio, Teamtailor, BambooHR, Pinpoint, JazzHR and Gem -> one common job shape. A reader returns null when the board does not exist.
+import { cleanName } from './match.js';
 import { MAX_MS, readCareerSite } from './careersite.js';
 import { aboutLinks, careerLinks, label, plain, within } from './basic.js';
 const enc = encodeURIComponent;
@@ -65,7 +66,7 @@ export const READ = {
             const location = j.location?.name?.trim() || null;
             const w = /\bhybrid\b/i.test(location) ? 'Hybrid' : /\bremote\b/i.test(`${location} ${j.title}`) && !/\b(not|non)[ -]remote/i.test(j.title) ? 'Remote' : null;
             return {
-                id: `greenhouse:${j.id}`, title: j.title?.trim(), company: j.company_name?.trim() || nice(slug), location, workplaceType: w, remote: w === 'Remote',
+                id: `greenhouse:${j.id}`, title: j.title?.trim(), company: cleanName(j.company_name, slug) || nice(slug), location, workplaceType: w, remote: w === 'Remote',
                 department: j.departments?.[0]?.name || null, employmentType: null, postedAt: day(j.first_published), url: j.absolute_url, applyUrl: j.absolute_url,
                 more: () => { const d = text(unescape(j.content)); return { ...NO, ...salaryIn(d), description: d }; },
             };

@@ -2,6 +2,7 @@
 // First drops copies: one company with several addresses for the same board (same name, job count, title and location words). They go to dead-<ats>.json, so a refresh does not bring them back.
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { brotliCompressSync } from 'node:zlib';
+import { cleanName, notPublic } from '../actor-ats-jobs/src/match.js';
 import { pack, unpack } from '../actor-ats-jobs/src/index-file.js';
 const D = new URL('../actor-ats-jobs/src/', import.meta.url); const out = {}; let n = 0;
 for (const f of readdirSync(D).filter((x) => /^index-.*\.json\.br$/.test(x))) {
@@ -16,6 +17,7 @@ for (const f of readdirSync(D).filter((x) => /^index-.*\.json\.br$/.test(x))) {
 }
 for (const f of readdirSync(D).filter((x) => /^index-.*\.json\.br$/.test(x))) {
     // Without a name only the slug is known. A name that says the same as the slug is not stored twice.
-    const l = out[f.slice(6, -8)] = unpack(readFileSync(new URL(f, D))).boards.map(([s, name]) => (name ? [s, name] : [s])); n += l.length;
+    const ats = f.slice(6, -8); const dressed = ats === 'greenhouse' || ats === 'gem'; // "Careers at KKR" -> KKR, as in product 4
+    const l = out[ats] = unpack(readFileSync(new URL(f, D))).boards.filter((b) => !dressed || !notPublic(b[1])).map(([s, name]) => (name ? [s, dressed ? cleanName(name, s) : name] : [s])); n += l.length;
 }
 const z = brotliCompressSync(JSON.stringify(out)); writeFileSync(new URL('../actor-hiring-signals/src/names.json.br', import.meta.url), z); console.log(n, 'companies', z.length, 'bytes');

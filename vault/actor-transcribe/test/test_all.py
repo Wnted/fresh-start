@@ -18,6 +18,14 @@ class T(unittest.TestCase):
         self.assertEqual(ids(it('top', 'soon'), it('b', D % '08'), it('c', 'Mon, 01 Jun 2020 08:00:00 GMT')), ['top', 'b', 'c']); self.assertEqual(ids(it('a'), it('b')), ['a', 'b'])
         self.assertEqual(ids(it('x', D % '08'), it('x', D % '09', u='y')), ['http://x.org/y.mp3', 'http://x.org/x.mp3'])
         self.assertEqual([e['title'] for e in ep(it('a', t='Q&nbsp;A & B &amp; C&#33; \x0b&LT;<![CDATA[ & D]]>'), h='<?xml version="1.0" encoding="UTF-8"?>')], ['Q\xa0A & B & C! < & D'])
+    def test_published(self):
+        x = '<rss xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><item><title>A</title><enclosure url="https://x.org/a.mp3"/><podcast:transcript url="https://x.org/a.srt" type="application/x-subrip"/><podcast:transcript url="https://x.org/a.html" type="text/html"/><podcast:transcript url="https://x.org/a?f=1" type="text/vtt"/><podcast:transcript url="file:///a.vtt" type="text/vtt"/></item></channel></rss>'
+        self.assertEqual(feeds.parse_feed(x)[2][0]['transcripts'], [['https://x.org/a?f=1', 'vtt'], ['https://x.org/a.srt', 'srt']]); self.assertEqual(feeds.parse_feed(X)[2][0]['transcripts'], [])
+        P = feeds.parse_transcript
+        self.assertEqual(P(b'WEBVTT\r\n\r\nNOTE x\r\n\r\n1\r\n00:01.500 --> 00:03.000 align:start\r\n<v.a Ann Lee>Tom &amp; <i>I</i>\r\nwent.</v>\r\n\r\n01:00:00.000 --> 01:00:01.000\r\n5 < 6\r\n', 'vtt'), [(1.5, 3, 'Tom & I went.', 'Ann Lee'), (3600, 3601, '5 < 6', None)])
+        self.assertEqual(P('\ufeff1\n00:00:01,5 --> 00:00:02,000\nHi\n\n2\n00:00:02,000 --> 00:00:03,000\n \n'.encode(), 'srt'), [(1.5, 2, 'Hi', None)])
+        self.assertEqual(P('{"segments":[{"startTime":1,"endTime":2,"body":"Hi","speaker":"Ann"}]}', 'json'), [(1, 2, 'Hi', 'Ann')]); self.assertEqual(P('[{"start":0,"end":2.5,"text":"Hallo"}]', 'json'), [(0, 2.5, 'Hallo', None)])
+        for a, k in (('<html></html>', 'vtt'), ('', 'srt'), ('{}', 'json'), ('[1]', 'json'), ('[{"text":"a"}]', 'json'), ('nope', 'json')): self.assertRaises(ValueError, P, a, k)
     def test_links(self):
         self.assertEqual(feeds.web('feed://x.com/a'), 'https://x.com/a'); self.assertEqual(feeds.web('x.com/a.mp3'), 'https://x.com/a.mp3')
         for s in ('file:///etc/passwd', 'ftp://x.com/a', 'hello', '', None): self.assertIsNone(feeds.web(s), s)
@@ -120,6 +128,16 @@ class T(unittest.TestCase):
         self.assertEqual(said(), [])
         a, b = [[0, 1, 'parecer,']], [[1, 2, 'El'], [2, 3, 'perro']]; text.rejoin(a, b, 'es'); self.assertEqual((a[0][2], b[0][2]), ('parecer,', 'el'))
         a, b = [[0, 1, 'parecer,']], [[1, 2, 'Madrid']]; text.rejoin(a, b, 'es'); self.assertEqual(b[0][2], 'Madrid')
+    def test_spelling(self):
+        W = lambda s, who=None: [[i, i + 1, x, *([who] if who else [])] for i, x in enumerate(s.split())]; R = text.rules(['cloud flare = Cloudflare', 'iPhone', 'jon smith=John van Smyth', 'cloud = Cloud', 'c++ = C++'])
+        fix = lambda s: ' '.join(x[2] for x in text.correct(W(s), R))
+        self.assertEqual(fix('"Cloud flare, and (cloud Flare\'s) iphone. Cloud. Flare clouds'), '"Cloudflare, and (Cloudflare\'s) iPhone. Cloud. Flare clouds')
+        self.assertEqual(fix('Jon Smith\u2019s cloud, flare'), 'John van Smyth\u2019s Cloud, flare'); self.assertEqual(fix(''), ''); self.assertEqual(text.correct(W('a b'), {}), W('a b'))
+        self.assertEqual(fix('c++, vitamin c.'), 'C++, vitamin c.')
+        x = text.correct(W('hi jon smith.', 'Speaker 1'), R); self.assertEqual([len(w) for w in x], [4] * 4); self.assertEqual((x[1][0], round(x[-1][1], 6)), (1, 3)); self.assertEqual(x[-1][2:], ['Smyth.', 'Speaker 1'])
+        y = [[0, 1, 'cloud', 'Speaker 1'], [1, 2, 'flare', 'Speaker 2']]; self.assertEqual([w[2] for w in text.correct(y, R)], ['Cloud', 'flare'])
+        for bad in ('= x', 'a =', '...', 'a - b = c'): self.assertRaises(ValueError, text.rules, [bad])
+        self.assertEqual(text.timed([[0, 1.234, 'a', 'Speaker 1'], [2, 3, 'b']]), [dict(start=0, end=1.23, word='a', speaker='Speaker 1'), dict(start=2, end=3, word='b')])
     def test_cues(self):
         w = [[i * .5, i * .5 + .4, 'word.' if i % 10 == 9 else 'word'] for i in range(100)]; c = text.cues(w)
         self.assertEqual(sum(len(x['text'].split()) for x in c), 100); self.assertTrue(all(len(x['text']) <= 85 and x['end'] - x['start'] <= 6.6 for x in c))

@@ -87,6 +87,38 @@ def tidy(data):
     return re.sub(r'<!\[CDATA\[.*?\]\]>|&(?:(#\d+|#x[0-9a-fA-F]+|\w+);)?', fix, t, flags=re.S)
 
 
+def published(item):
+    """Links of the transcripts the makers publish with an episode, as [link, kind], best first. Plain text and web pages have no times: left out."""
+    out = []
+    for e in item:
+        if not isinstance(e.tag, str) or e.tag.rsplit('}', 1)[-1] != 'transcript' or not web(e.get('url')): continue
+        t = (e.get('type') or '').lower() + ' ' + urllib.parse.urlsplit(e.get('url')).path.lower()
+        k = 'vtt' if 'vtt' in t else 'srt' if re.search(r'srt|subrip', t) else 'json' if 'json' in t else None
+        if k: out.append([web(e.get('url')), k])
+    return sorted(out, key=lambda x: ('json', 'vtt', 'srt').index(x[1]))
+
+
+def parse_transcript(data, kind):
+    """VTT, SRT, Podcasting 2.0 JSON or the plain list of Podigee -> [(start, end, text, speaker or None)]. ValueError when it is something else."""
+    s = data.decode('utf-8-sig', 'replace') if isinstance(data, bytes) else data; out = []
+    if kind == 'json':
+        x = json.loads(s); x = x.get('segments') if isinstance(x, dict) else x
+        for c in x if isinstance(x, list) else []:
+            try: a = float(c['startTime'] if 'startTime' in c else c['start']); out.append((a, float(c.get('endTime') or c.get('end') or a), str(c['body'] if 'body' in c else c['text']), str(c.get('speaker') or '').strip() or None))
+            except (KeyError, TypeError, ValueError, AttributeError): raise ValueError('This transcript has no times') from None
+    else:
+        T = r'(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})'; sec = lambda h, m, q, f: int(h or 0) * 3600 + int(m) * 60 + int(q) + float('0.' + f)
+        for block in re.split(r'\n[ \t]*\n', s.replace('\r\n', '\n').replace('\r', '\n')):
+            m = re.search(rf'^[ \t]*{T}[ \t]*-->[ \t]*{T}[^\n]*(?:\n|$)', block, re.M)
+            if not m: continue
+            t = block[m.end():]; who = re.search(r'<v(?:\.[^\s>]*)?\s+([^>]+)>', t)
+            out.append((sec(*m.groups()[:4]), sec(*m.groups()[4:]), t, who[1].strip() if who else None))
+    clean = [(a, max(a, b), ' '.join(html.unescape(re.sub(r'</?[a-zA-Z][^>\n]*>|<\d[\d:.]*>', '', t)).split()), html.unescape(w) if w else None) for a, b, t, w in out]
+    clean = sorted((c for c in clean if c[2]), key=lambda c: c[0])
+    if not clean: raise ValueError('This transcript has no times')
+    return clean
+
+
 def parse_feed(data):
     try: root = ET.fromstring(data.lstrip() if isinstance(data, bytes) else data)
     except ET.ParseError: root = ET.fromstring(tidy(data if isinstance(data, bytes) else data.encode()))
@@ -99,7 +131,7 @@ def parse_feed(data):
         if enc is None: continue
         url = web(enc.get('url'))
         out.append(dict(id=get(it, 'guid') or url, title=get(it, 'title') or get(it, IT + 'title'), publishedAt=date(get(it, 'pubDate')), audioUrl=url,
-                        episodeUrl=web(get(it, 'link')), at=stamp(get(it, 'pubDate')), feedSeconds=seconds(get(it, IT + 'duration'))))
+                        episodeUrl=web(get(it, 'link')), at=stamp(get(it, 'pubDate')), feedSeconds=seconds(get(it, IT + 'duration')), transcripts=published(it)))
     # Some feeds give several episodes the same id: then the link tells them apart.
     n = collections.Counter(e['id'] for e in out)
     for e in out:

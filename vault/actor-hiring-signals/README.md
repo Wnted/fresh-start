@@ -76,7 +76,7 @@ This waits for the rows, up to 5 minutes. For longer runs start the Actor and re
 
 **Can I get every open role, not only the new ones?** Yes. Turn on **Include every open role**.
 
-**What does it cost to watch 500 companies every week?** At most $5 for the first run. Later, $0.01 for each company that changed and $0.002 for each that did not. Companies without a result are free. Career sites with more than 400 roles are only read if you raise the limit: one with 1,000 roles then costs $0.03 more the first time.
+**What does it cost to watch 500 companies every week?** At most $5 for the first run. Later, $0.01 for each company that changed and $0.002 for each that did not. Companies without a result are free.
 <!-- /api -->
 
 ## Problems or wishes

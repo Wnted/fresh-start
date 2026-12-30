@@ -23,6 +23,18 @@ def both(a, b):
     return a * b // (a + b) if a + b else 0
 
 
+def published(j, tell, lang):
+    """The transcript the podcast itself publishes -> (words, language, seconds). ValueError when it is missing, stops early, or is not what the buyer asked for."""
+    for u, kind in j.get('pub') or []:
+        try: cs = feeds.parse_transcript(feeds.fetch(u, 20_000_000), kind)
+        except (OSError, ValueError, RecursionError): continue
+        end = max(c[1] for c in cs); body = ' '.join(c[2] for c in cs); heard = text.language(body)
+        if len(body.split()) < 20 or (j.get('secs') and not 0.8 * j['secs'] <= end <= 1.2 * j['secs'] + 60): continue
+        if (lang and heard != lang) or (tell and not all(c[3] for c in cs)): continue
+        return [[*w, *([c[3]] if tell else [])] for c in cs for w in text.spread(c[2], c[0], c[1])], heard or j.get('hint'), end
+    raise ValueError('No usable published transcript')
+
+
 async def retry(f, *a):
     for k in range(3):
         try: return await asyncio.to_thread(f, *a)
@@ -41,6 +53,8 @@ async def main():
         if not shows and not files and not source: await Actor.fail(status_message='Add at least one podcast, file link or dataset.'); return
         try: start = feeds.since(inp.get('publishedSince'))
         except ValueError as e: await Actor.fail(status_message=f'Only episodes published since: {e}.'); return
+        try: spelling = text.rules(lines(inp.get('spelling')))
+        except ValueError as e: await Actor.fail(status_message=f'Spelling of names: {e}.'); return
         memory = await Actor.open_key_value_store(name='transcripts-seen') if only_new else None
         # Finished work of this run, so a run that Apify moves to another server does not do or charge it twice.
         done = set(await Actor.get_value('DONE') or []); jobs = []; bad = 0
@@ -63,7 +77,7 @@ async def main():
             else: plan[k] = [e['id'] for e in todo]; await Actor.set_value('PLAN', plan)
             await remember(k, old)
             if not eps: await error({'input': s, 'podcast': name}, 'This feed has no episodes with audio')
-            jobs += [dict(k=k, id=e['id'], hint=feed_lang, row=dict(input=s, podcast=name, title=e['title'], publishedAt=e['publishedAt'], episodeUrl=e['episodeUrl'], audioUrl=e['audioUrl'])) for e in todo]
+            jobs += [dict(k=k, id=e['id'], hint=feed_lang, pub=e['transcripts'] if inp.get('publisherTranscripts') else None, secs=e['feedSeconds'], row=dict(input=s, podcast=name, title=e['title'], publishedAt=e['publishedAt'], episodeUrl=e['episodeUrl'], audioUrl=e['audioUrl'])) for e in todo]
         seen = set(await memory.get_value('files') or []) if memory else set()
         for f in files:
             u = feeds.web(f)
@@ -90,11 +104,17 @@ async def main():
             if left is not None and left < 1: limit = 'your maximum minutes per run'; break
             name = (j['row']['title'] or 'file')[:60]; at = f'{i + 1} of {len(jobs)}'
             await Actor.set_status_message(f'{at}: loading {name}')
-            with tempfile.TemporaryDirectory() as d:
+            theirs = None; cap = min([x for x in (max_min, can, left) if x] or [0]) * 60 or None
+            if j.get('pub'):
+                try: theirs = await asyncio.to_thread(published, j, tell, lang)
+                except ValueError as e: Actor.log.info(f'{name}: {e}, so the audio is transcribed')
+            if theirs:
+                words, spoken, full = theirs; secs = min(full, cap or full); words = [w for w in words if w[0] < secs]
+            else:
+              with tempfile.TemporaryDirectory() as d:
                 try:
                     real = await retry(download, j['row']['audioUrl'], f'{d}/in')
                     if j['k'] == 'files' and real and 'sourceUrl' not in j['row']: j['row']['title'] = real
-                    cap = min([x for x in (max_min, can, left) if x] or [0]) * 60 or None
                     pcm, full = await asyncio.to_thread(decode, f'{d}/in', f'{d}/raw', cap); os.remove(f'{d}/in')
                     if engine is None: engine = await asyncio.to_thread(Engine, max(1, int(os.environ.get('ACTOR_MEMORY_MBYTES') or 4096) // 4096))
                     await Actor.set_status_message(f'{at}: transcribing {name}')
@@ -103,14 +123,14 @@ async def main():
                 except Exception as e: await error(j['row'], why(e)); continue
                 secs = len(pcm) / RATE; del pcm
             if not words: await error(j['row'], 'No speech was found'); continue
-            cs = text.cues(words); body = text.paragraphs(cs); count = max(1, math.ceil(secs / 60 - 0.02))
+            words = text.correct(words, spelling); cs = text.cues(words); body = text.paragraphs(cs); count = max(1, math.ceil(secs / 60 - 0.02))
             cut = bool(cap and full and full > secs + 1)
-            row = {**j['row'], 'language': spoken, 'text': body, 'wordCount': len(words), 'speakerCount': len({w[3] for w in words}) if tell else None, 'durationSeconds': round(full or secs), 'transcribedSeconds': round(secs), 'complete': not cut,
-                   **({'segments': cs} if 'segments' in formats else {}), **({'srt': text.srt(cs)} if 'srt' in formats else {}), **({'vtt': text.vtt(cs)} if 'vtt' in formats else {}),
+            row = {**j['row'], 'language': spoken, 'text': body, 'wordCount': len(words), 'speakerCount': len({w[3] for w in words}) if tell else None, 'durationSeconds': round(full or secs), 'transcribedSeconds': round(secs), 'complete': not cut, 'transcriptSource': 'podcast' if theirs else 'speech recognition',
+                   **({'segments': cs} if 'segments' in formats else {}), **({'words': text.timed(words)} if 'words' in formats else {}), **({'srt': text.srt(cs)} if 'srt' in formats else {}), **({'vtt': text.vtt(cs)} if 'vtt' in formats else {}),
                    'transcribedAt': datetime.now(timezone.utc).isoformat(timespec='seconds')}
             # Marked as done before charging: if the run stops right here, the buyer is never charged twice.
             await Actor.push_data(row); done.add(tag); await Actor.set_value('DONE', list(done)); await Actor.charge(EVENT, count=count)
-            if tell: await Actor.charge(SPEAKERS, count=count)
+            if tell and not theirs: await Actor.charge(SPEAKERS, count=count)
             await remember(j['k'], [j['id']]); n += 1; minutes += count
         await Actor.set_status_message(f"{n} transcripts, {minutes} minutes of audio{f', {bad} problems' if bad else ''}{f'. Stopped at {limit}' if limit else ''}.", is_terminal=True)
 

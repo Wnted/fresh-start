@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { inPlace, matches, matchesText, rank, titleHas, words } from '../src/match.js';
+import { cleanName, inPlace, matches, matchesText, notPublic, places, rank, titleHas, words } from '../src/match.js';
 import { arrangementOf, enrich, kindOf, kindsIn, levelOf, yearsIn } from '../src/facts.js';
 import { READ, UNDATED, boardOfSite, mentions, ownSite, parseCompany, siteName, salaryIn, text } from '../src/sources.js';
 import { pack, unpack } from '../src/index-file.js';
@@ -184,4 +184,14 @@ test('a board that mentions the website is not only a namesake', () => {
 });
 test('a board link inside escaped page data ends at the quote', () => {
     assert.deepEqual(linkedBoards('<div data-x="{&quot;url&quot;:&quot;https://jobs.ashbyhq.com/triomics&quot;,&quot;target&quot;:1}">', 'triomics.com').map((b) => `${b.ats}/${b.slug}`), ['ashby/triomics']);
+});
+
+test('regions, names of boards, boards for staff only', () => {
+    const at = (l, p) => places(p).some((x) => inPlace(l, x));
+    for (const l of ['Berlin', 'Remote, EMEA', 'London', 'Dublin, Ireland', 'Warsaw, Poland']) assert.ok(at(l, 'Europe'), l);
+    for (const l of ['Paris, TX', 'Poland, OH', 'Toronto, ON', 'New York', 'Tel Aviv, Israel']) assert.ok(!at(l, 'Europe'), l);
+    assert.ok(!at('London', 'EU')); assert.ok(at('Zurich', 'DACH')); assert.ok(at('Sao Paulo, Brazil', 'latam')); assert.ok(at('Austin, TX', 'North America')); assert.ok(at('Sydney', 'APAC'));
+    assert.ok(inPlace('Germany, DE', 'Germany')); assert.ok(inPlace('Toronto, Canada, CA', 'Canada')); assert.deepEqual(places('Berlin'), ['Berlin']);
+    for (const [n, s, w] of [['Careers at KKR', 'stage', 'KKR'], ['Rubrik Job Board', 'rubrik', 'Rubrik'], ['Graphcore Early Careers', 'graphcore-early-careers', 'Graphcore'], ['Backblaze External Website', 'backblaze', 'Backblaze'], ['Form3 - External', 'form3', 'Form3'], ['Career Team', 'careerteam', 'Career Team'], ['MrBeast Contract Jobs', 'aplayers', 'MrBeast Contract Jobs'], ['Stripe', 'stripe', 'Stripe']]) assert.equal(cleanName(n, s), w);
+    assert.ok(notPublic('Optiver Private Jobs')); assert.ok(notPublic('SanMar-Internal')); assert.ok(!notPublic('Internal Medicine Group')); assert.ok(!notPublic('Private Equity Co'));
 });

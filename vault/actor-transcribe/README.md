@@ -5,7 +5,7 @@ Turn podcast episodes, audio files and video files into **text with punctuation,
 Made for newsletters and media monitoring, show notes, SEO pages, subtitles, research, and for feeding podcasts to an AI.
 
 ## What you get
-One row per episode or file: `podcast`, `title`, `publishedAt`, `language`, the full `text` in paragraphs, `wordCount`, `durationSeconds`, `segments` with start and end times, and, if you want them, `srt` and `vtt` subtitles.
+One row per episode or file: `podcast`, `title`, `publishedAt`, `language`, the full `text` in paragraphs, `wordCount`, `durationSeconds`, `segments` with start and end times, and, if you want them, `srt` and `vtt` subtitles and `words` (every word with its own start and end time, for cutting video and karaoke captions).
 
 ## Who says what
 Turn on **Tell speakers apart** and the text, segments and subtitles say who is talking:
@@ -14,6 +14,16 @@ Turn on **Tell speakers apart** and the text, segments and subtitles say who is 
 > **Speaker 5:** Is it like thumb on the nose?
 
 In our test with the first 10 minutes of 8 talk recordings that were not used for tuning (VoxConverse, 2 to 14 speakers), 4.6% of the speech went to the wrong speaker. In 4 whole meetings of 27 to 49 minutes with 4 people (AMI, also not used for tuning) it was 3.6%. It works best with 2 to 5 clear voices. In files over about 12 minutes, someone who speaks for less than 0.4% of the time (15 seconds in an hour) is counted with the most similar voice. If you know how many people talk, fill in **Maximum number of speakers**, so that nobody is split into extra voices. In large groups similar voices can be joined, and people talking at the same time get one label.
+
+## Names spelled your way
+Speech recognition often misspells names and brands. Fill in **Spelling of names and terms** once and every transcript, subtitle and segment uses it, at no extra cost:
+
+```
+cloud flare = Cloudflare
+jon smith = John Smyth
+iPhone
+```
+Left is what the transcript says now, right is what it should say. It changes exactly these words and does not guess at similar ones. A line without `=` only sets the capitals.
 
 ## Price
 **$0.006 per started minute of audio.** That is $0.36 for one hour. Telling speakers apart adds $0.002 per minute ($0.12 for one hour), only when you turn it on.
@@ -36,6 +46,9 @@ Run a scraper that gives direct links to audio or video files, then choose its d
 3. Connect a webhook, Zapier, Make or Google Sheets.
 
 The first run gives the newest episodes. Later runs only cost something when there is a new episode.
+
+## The podcast's own transcript
+Some shows publish a transcript with every episode: at the end of 2026 it was 23 of the top 50 podcasts in Germany, but only 4 in the United States and 1 in Spain. Turn on **Use the podcast's own transcript when there is one** and such an episode takes seconds instead of minutes, at the same price per minute. `transcriptSource` says where each text comes from. Many of these transcripts are made by software too, so they are not always better than ours, and their word times are estimated from the lines. If one is missing, stops early or is in another language than you chose, the audio is transcribed as usual.
 
 ## Languages
 English, Spanish, German, French, Italian, Portuguese, Dutch, Polish, Ukrainian, Russian, Czech, Slovak, Slovenian, Croatian, Bulgarian, Romanian, Hungarian, Danish, Swedish, Finnish, Estonian, Latvian, Lithuanian and Maltese. The language is recognised automatically.
@@ -62,7 +75,7 @@ Different spellings of the same word ("twelve" and "12", "colour" and "color") c
 - If a transcript slides into another language, choose English, Spanish, German or French under **Language**.
 - Very quiet speakers next to a loud one are listened to again, amplified, so far fewer of their sentences are missed.
 - Song lyrics are not reliable.
-- Names and rare words can be misspelled, as with every speech recognition.
+- Names and rare words can be misspelled, as with every speech recognition. Correct the ones that come back with **Spelling of names and terms**.
 - For repaired passages in Spanish, German and French the word times are estimated, so subtitles can be off by a few seconds there.
 - One hour of audio takes about 5 to 15 minutes with 4 GB of memory, longer when many passages need repair. 8 GB is about twice as fast.
 - Upload files (mp3, m4a, wav, ogg, flac, mp4, mov, webm and more) or paste direct links. Dropbox and Google Drive share links work when anyone with the link can open the file. Links to web pages such as YouTube, Instagram or Spotify do not work.
@@ -86,6 +99,8 @@ This waits for the rows, up to 5 minutes. For longer runs start the Actor and re
 **How do I transcribe a whole podcast?** Paste its RSS feed or Apple Podcasts link and raise **Episodes per podcast**. **Only episodes published since** takes a date or a time such as 7 days.
 
 **Can I make subtitles?** Yes. Choose `srt` or `vtt` as an output format.
+
+**Can I get a time for every word?** Yes. Choose `words` as an output format: each word comes with its start and end time and, with speaker labels on, its speaker.
 
 **Do I need an OpenAI key?** No. The speech models run inside the Actor.
 <!-- /api -->

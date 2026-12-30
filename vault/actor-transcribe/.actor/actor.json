@@ -1,195 +1,212 @@
 {
- "actorSpecification": 1,
- "name": "audio-to-text-transcriber",
- "title": "Audio & Video to Text: Podcast Transcription, MP3 to Text, SRT",
- "description": "Turn podcast episodes, audio and video files into text with punctuation, timestamps, SRT and VTT. Paste an RSS feed, an Apple Podcasts link or direct file links. 24 languages, speaker labels, only-new-episodes mode for schedules, $0.006 per minute of audio.",
- "version": "1.0",
- "buildTag": "latest",
- "minMemoryMbytes": 4096,
- "maxMemoryMbytes": 16384,
- "defaultMemoryMbytes": 4096,
- "input": "./input_schema.json",
- "dockerfile": "../Dockerfile",
- "readme": "../README.md",
- "storages": {
-  "dataset": {
-   "actorSpecification": 1,
-   "views": {
-    "transcripts": {
-     "title": "Transcripts",
-     "transformation": {
-      "fields": [
-       "podcast",
-       "title",
-       "publishedAt",
-       "durationSeconds",
-       "wordCount",
-       "text",
-       "audioUrl",
-       "error"
-      ]
-     },
-     "display": {
-      "component": "table"
-     }
-    }
-   },
-   "fields": {
-    "$schema": "http://json-schema.org/draft-07/schema#",
-    "type": "object",
-    "properties": {
-     "input": {
-      "type": [
-       "string",
-       "null"
-      ],
-      "description": "The link you entered."
-     },
-     "podcast": {
-      "type": [
-       "string",
-       "null"
-      ],
-      "description": "Name of the podcast."
-     },
-     "title": {
-      "type": [
-       "string",
-       "null"
-      ],
-      "description": "Title of the episode or name of the file."
-     },
-     "publishedAt": {
-      "type": [
-       "string",
-       "null"
-      ],
-      "description": "Date the episode was published (YYYY-MM-DD)."
-     },
-     "episodeUrl": {
-      "type": [
-       "string",
-       "null"
-      ],
-      "description": "Web page of the episode."
-     },
-     "sourceUrl": {
-      "type": [
-       "string",
-       "null"
-      ],
-      "description": "Web page of the post or video, when the file comes from another scraper's dataset."
-     },
-     "audioUrl": {
-      "type": [
-       "string",
-       "null"
-      ],
-      "description": "Link to the audio or video file."
-     },
-     "language": {
-      "type": [
-       "string",
-       "null"
-      ],
-      "description": "Language code, when it could be determined."
-     },
-     "text": {
-      "type": [
-       "string",
-       "null"
-      ],
-      "description": "Full transcript with punctuation and paragraphs."
-     },
-     "wordCount": {
-      "type": [
-       "number",
-       "null"
-      ],
-      "description": "Number of words."
-     },
-     "speakerCount": {
-      "type": [
-       "number",
-       "null"
-      ],
-      "description": "Number of different voices found, when speakers are told apart."
-     },
-     "durationSeconds": {
-      "type": [
-       "number",
-       "null"
-      ],
-      "description": "Length of the whole file."
-     },
-     "transcribedSeconds": {
-      "type": [
-       "number",
-       "null"
-      ],
-      "description": "Length of the part that was transcribed."
-     },
-     "complete": {
-      "type": [
-       "boolean",
-       "null"
-      ],
-      "description": "False when only the first part was transcribed because of your limits."
-     },
-     "segments": {
-      "type": [
-       "array",
-       "null"
-      ],
-      "description": "Short lines with start and end time in seconds.",
-      "items": {
-       "type": "object"
-      }
-     },
-     "srt": {
-      "type": [
-       "string",
-       "null"
-      ],
-      "description": "Subtitles in SRT format."
-     },
-     "vtt": {
-      "type": [
-       "string",
-       "null"
-      ],
-      "description": "Subtitles in VTT format."
-     },
-     "transcribedAt": {
-      "type": [
-       "string",
-       "null"
-      ],
-      "description": "Time of the transcription."
-     },
-     "error": {
-      "type": [
-       "string",
-       "null"
-      ],
-      "description": "Why there is no transcript. Such rows are free."
-     }
+    "actorSpecification": 1,
+    "name": "audio-to-text-transcriber",
+    "title": "Audio & Video to Text: Podcast Transcription, MP3 to Text, SRT",
+    "description": "Turn podcast episodes, audio and video files into text with punctuation, timestamps, SRT and VTT. Paste an RSS feed, an Apple Podcasts link or direct file links. 24 languages, speaker labels, only-new-episodes mode for schedules, $0.006 per minute of audio.",
+    "version": "1.0",
+    "buildTag": "latest",
+    "minMemoryMbytes": 4096,
+    "maxMemoryMbytes": 16384,
+    "defaultMemoryMbytes": 4096,
+    "input": "./input_schema.json",
+    "dockerfile": "../Dockerfile",
+    "readme": "../README.md",
+    "storages": {
+        "dataset": {
+            "actorSpecification": 1,
+            "views": {
+                "transcripts": {
+                    "title": "Transcripts",
+                    "transformation": {
+                        "fields": [
+                            "podcast",
+                            "title",
+                            "publishedAt",
+                            "durationSeconds",
+                            "wordCount",
+                            "text",
+                            "audioUrl",
+                            "error"
+                        ]
+                    },
+                    "display": {
+                        "component": "table"
+                    }
+                }
+            },
+            "fields": {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "type": "object",
+                "properties": {
+                    "input": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "The link you entered."
+                    },
+                    "podcast": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Name of the podcast."
+                    },
+                    "title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Title of the episode or name of the file."
+                    },
+                    "publishedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Date the episode was published (YYYY-MM-DD)."
+                    },
+                    "episodeUrl": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Web page of the episode."
+                    },
+                    "sourceUrl": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Web page of the post or video, when the file comes from another scraper's dataset."
+                    },
+                    "audioUrl": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Link to the audio or video file."
+                    },
+                    "language": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Language code, when it could be determined."
+                    },
+                    "text": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Full transcript with punctuation and paragraphs."
+                    },
+                    "wordCount": {
+                        "type": [
+                            "number",
+                            "null"
+                        ],
+                        "description": "Number of words."
+                    },
+                    "speakerCount": {
+                        "type": [
+                            "number",
+                            "null"
+                        ],
+                        "description": "Number of different voices found, when speakers are told apart."
+                    },
+                    "durationSeconds": {
+                        "type": [
+                            "number",
+                            "null"
+                        ],
+                        "description": "Length of the whole file."
+                    },
+                    "transcribedSeconds": {
+                        "type": [
+                            "number",
+                            "null"
+                        ],
+                        "description": "Length of the part that was transcribed."
+                    },
+                    "complete": {
+                        "type": [
+                            "boolean",
+                            "null"
+                        ],
+                        "description": "False when only the first part was transcribed because of your limits."
+                    },
+                    "segments": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "description": "Short lines with start and end time in seconds.",
+                        "items": {
+                            "type": "object"
+                        }
+                    },
+                    "transcriptSource": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "podcast = the transcript the show publishes itself, speech recognition = made by this Actor."
+                    },
+                    "words": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "description": "Every word with start and end time in seconds, when chosen.",
+                        "items": {
+                            "type": "object"
+                        }
+                    },
+                    "srt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Subtitles in SRT format."
+                    },
+                    "vtt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Subtitles in VTT format."
+                    },
+                    "transcribedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Time of the transcription."
+                    },
+                    "error": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Why there is no transcript. Such rows are free."
+                    }
+                },
+                "additionalProperties": true
+            }
+        }
     },
-    "additionalProperties": true
-   }
-  }
- },
- "output": {
-  "actorOutputSchemaVersion": 1,
-  "title": "Transcripts",
-  "description": "One row per episode or file with the full text, times and subtitles.",
-  "properties": {
-   "transcripts": {
-    "type": "string",
-    "title": "Transcripts",
-    "description": "One row per episode or file with the full text, times and subtitles.",
-    "template": "{{links.apiDefaultDatasetUrl}}/items"
-   }
-  }
- }
+    "output": {
+        "actorOutputSchemaVersion": 1,
+        "title": "Transcripts",
+        "description": "One row per episode or file with the full text, times and subtitles.",
+        "properties": {
+            "transcripts": {
+                "type": "string",
+                "title": "Transcripts",
+                "description": "One row per episode or file with the full text, times and subtitles.",
+                "template": "{{links.apiDefaultDatasetUrl}}/items"
+            }
+        }
+    }
 }

@@ -25,7 +25,9 @@ The memory belongs to the search: the same titles, locations and companies share
 - Eleven systems are searched: **Greenhouse, Ashby, Workable, BambooHR, Personio, Teamtailor, Recruitee, Pinpoint, Lever, JazzHR and Gem**. Personio and Recruitee bring many companies in Germany, the Netherlands and the rest of Europe.
 - Companies whose known jobs fit your search are read first. The run stops at your maximum number of jobs or companies. Raise **Maximum number of companies** to find more.
 - At most 25 jobs per company, so one big employer does not fill your list. The newest ones go first, and different titles before the same title in another city. Change it with **Maximum number of jobs per company**. There is no limit when you name companies.
-- Locations understand countries, US states and cities: `Texas` also finds `Austin, TX`, and `Germany` also finds an office that is only called `Berlin`.
+- Locations understand countries, US states and cities: `Texas` also finds `Austin, TX`, and `Germany` also finds an office that is only called `Berlin`. Regions work too: `Europe`, `EU`, `DACH`, `Benelux`, `Nordics`, `Baltics`, `EMEA`, `North America`, `LATAM`, `Middle East`, `Africa`, `Asia` and `APAC`.
+- **Same job in several cities only once**: one paid row per company and title instead of one per city; `otherLocations` names the other places.
+- Job boards that companies call internal, private or by invitation only are not searched.
 - **Words in the description** keeps jobs that mention what you need, for example `python aws`. **Minimum yearly salary** keeps jobs that publish at least that pay.
 - **Filters**: department or team; remote, hybrid or on-site; experience level; employment type; only jobs that show a salary; job board system; and lists of titles, locations and companies to leave out.
 - Level, years of experience and, where the board does not say it, employment type and work arrangement are read from the job's own title and text by fixed rules, not by AI. When the text does not say it, the field is empty, and the job is left out if you filter on it.

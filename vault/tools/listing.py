@@ -17,6 +17,7 @@ L = {
   faq=[('How do I turn an MP3 into text?', 'Upload it, or paste its link under **Audio or video files**, and start. Dropbox and Google Drive share links work too. MP4, M4A, WAV and other formats work the same way.'),
        ('How do I transcribe a whole podcast?', 'Paste its RSS feed or Apple Podcasts link and raise **Episodes per podcast**. **Only episodes published since** takes a date or a time such as 7 days.'),
        ('Can I make subtitles?', 'Yes. Choose `srt` or `vtt` as an output format.'),
+       ('Can I get a time for every word?', 'Yes. Choose `words` as an output format: each word comes with its start and end time and, with speaker labels on, its speaker.'),
        ('Do I need an OpenAI key?', 'No. The speech models run inside the Actor.')]),
  'actor-hiring-signals': dict(name='hiring-signals-company-monitor', title='Hiring Signals: Company Jobs Monitor & New Role Alerts',
   seo='Hiring Signals API: Company Jobs Monitor', desc='Paste company websites and see open roles by team, new and closed jobs since the last run, and leadership hires. One row per company, $0.01 per report.',

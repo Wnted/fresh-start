@@ -8,7 +8,7 @@ open() { gh issue list --state open --limit 100 --json number,title,body --jq "[
 if [ -f "$1" ]; then
   T=$(mktemp -d)
   if tar -xf "$1" -C "$T" --no-same-owner; then
-    rsync -a --delete --no-links --exclude=.git --exclude=/.github --exclude=/system --exclude=/CLAUDE.md --exclude=/.claude --exclude=/.gitignore --exclude=/.mcp.json "$T/" ./ || bad=1   # what did come over is still saved, and the owner is told
+    rsync -a --delete --no-links --exclude=.git --exclude=/.github --exclude=/system --exclude=/CLAUDE.md --exclude=/.claude --exclude=/.gitignore --exclude=/.mcp.json --exclude=/vault/FROM-OWNER.md --exclude=/vault/ANSWER.md "$T/" ./ || bad=1   # what did come over is still saved, and the owner is told
     git add -A && { git diff --cached --quiet || git commit -qm "Work"; } || bad=1
     ok=0; for n in 1 2 3 4 5 6; do   # GitHub away for a moment: try again; both changed the same line: the work wins
       git pull -q --rebase -X theirs origin main || git rebase --abort 2>/dev/null

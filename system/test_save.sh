@@ -23,8 +23,9 @@ other() { git clone -q "$D/o" "$D/x"; (cd "$D/x" && eval "$1" && git add -A && g
 on() { git -C "$D/o" show "main:$1" 2>/dev/null; }
 is() { if [ "$2" = "$3" ]; then echo "ok: $1"; else echo "BROKEN: $1: '$2' is not '$3'"; tail -5 "$D/out"; bad=1; fi; }
 
-new; echo a > "$D/w/vault/a"; echo ask2 longer > "$D/w/vault/OWNER.md"; save success
+new; echo a > "$D/w/vault/a"; echo hi | tee "$D/w/vault/ANSWER.md" > "$D/w/vault/FROM-OWNER.md"; echo ask2 longer > "$D/w/vault/OWNER.md"; save success
 is "good save" "$? $(on vault/a) $(jq -c 'map(.body)' "$D/issues.json")" '0 a ["ask2 longer"]'
+is "the talk with the owner is not saved as files" "$(on vault/ANSWER.md)$(on vault/FROM-OWNER.md)" ""
 echo ask3 > "$D/w/vault/OWNER.md"; save success; is "the same issue is kept up to date" "$(jq -c 'map(.body)' "$D/issues.json")" '["ask3"]'
 : > "$D/log"; save success; is "nothing new, nobody told" "$(grep -cv list "$D/log")" 0
 new; other "echo b > vault/b; sed -i 's/three/owner line/' vault/STATE.md"; echo a > "$D/w/vault/a"; sed -i 's/one/first line/' "$D/w/vault/STATE.md"; save success

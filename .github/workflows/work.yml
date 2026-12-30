@@ -8,8 +8,8 @@ jobs:
   rounds:   # Claude works here. No GitHub key stays on this computer.
     runs-on: ubuntu-latest
     timeout-minutes: 125
-    permissions: {contents: read}
-    outputs: {ok: "${{ steps.key.outputs.ok }}", run: "${{ steps.run.outcome }}", busy: "${{ steps.run.outputs.busy }}", from: "${{ steps.from.outputs.from }}"}
+    permissions: {contents: read, issues: read}
+    outputs: {seen: "${{ steps.talk.outputs.seen }}", ok: "${{ steps.key.outputs.ok }}", run: "${{ steps.run.outcome }}", busy: "${{ steps.run.outputs.busy }}", from: "${{ steps.from.outputs.from }}"}
     steps:
       - id: key
         env: {T: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"}
@@ -26,6 +26,11 @@ jobs:
           sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0   # the sandbox around Claude's commands needs it
           sudo npm install -g --silent @anthropic-ai/claude-code && claude --version
           mkdir "$HOME/w"; cp -a . "$HOME/w/"; rm -rf "$HOME/w/.git"
+      - id: talk   # what the owner wrote, fetched before Claude starts
+        if: steps.key.outputs.ok
+        continue-on-error: true
+        env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}"}
+        run: bash system/talk.sh read "$HOME/w/vault/FROM-OWNER.md"
       - id: run
         if: steps.key.outputs.ok
         continue-on-error: true   # the owner is told once, by the job below, not by a mail every hour
@@ -61,6 +66,9 @@ jobs:
         run: |
           git config user.name money; git config user.email money@users.noreply.github.com
           bash system/save.sh /tmp/got/work.tar "$RESULT"
+      - if: always()
+        env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", SEEN: "${{ needs.rounds.outputs.seen }}"}
+        run: bash system/talk.sh post /tmp/got/work.tar "$SEEN"
   next:   # Starts the next run. GitHub's own clock above is only a spare: it skips many turns.
     needs: [rounds, save]
     if: "!cancelled() && (needs.rounds.outputs.ok || needs.rounds.result != 'success')"   # a computer that died gives no outputs
